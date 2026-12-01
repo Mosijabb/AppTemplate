@@ -1,13 +1,19 @@
 import type { Metadata } from "next";
 import { Inter } from "next/font/google";
+import { ThemeProvider } from "next-themes";
 import "./globals.css";
 
 /**
  * Root layout for the template.
  *
- * Deliberately minimal. The themed HTML shell, fonts and the theme
- * persistence provider are added in Phase 2 (design system), along with the
- * global stylesheet that imports Tailwind CSS v4.
+ * Installs:
+ *  - the Inter font family (exposed as `--font-inter` for Tailwind)
+ *  - the `next-themes` provider that supports light / dark / system
+ *    and persists the choice in `localStorage`
+ *
+ * The `data-theme` attribute is what the design tokens in `globals.css`
+ * key off (`@custom-variant dark (&:is(.dark *))`). `suppressHydrationWarning`
+ * is required because `next-themes` reads `localStorage` on the client.
  */
 const inter = Inter({
   subsets: ["latin"],
@@ -17,10 +23,11 @@ const inter = Inter({
 
 export const metadata: Metadata = {
   title: {
-    default: "Starter",
-    template: "%s · Starter",
+    default: "AppTemplate",
+    template: "%s · AppTemplate",
   },
-  description: "A reusable Next.js App Router SaaS starter with a server-side OpenRouter integration.",
+  description:
+    "A reusable Next.js App Router SaaS starter with a server-side OpenRouter integration.",
 };
 
 export default function RootLayout({
@@ -29,8 +36,17 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className={inter.variable} suppressHydrationWarning>
-      <body className="bg-background text-foreground antialiased">{children}</body>
+    <html lang="en" suppressHydrationWarning>
+      <body className={inter.variable}>
+        <ThemeProvider
+          attribute="data-theme"
+          defaultTheme="system"
+          enableSystem
+          disableTransitionOnChange
+        >
+          {children}
+        </ThemeProvider>
+      </body>
     </html>
   );
 }

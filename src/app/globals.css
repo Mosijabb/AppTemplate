@@ -1,0 +1,29 @@
+/**
+ * Global stylesheet (Phase 1 — minimal).
+ *
+ * Phase 2 replaces the placeholder below with the full design system:
+ *   - `@import "tailwindcss";`
+ *   - `@theme inline` design tokens (light + dark)
+ *   - `data-theme="dark"` overrides for `next-themes`
+ *   - Inter font variables, reset and reduced-motion support
+ *
+ * Nothing below should be overridden with arbitrary colour values.
+ */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  tab-size: 4;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  font-family: var(--font-inter), system-ui, -apple-system, sans-serif;
+  line-height: 1.5;
+}

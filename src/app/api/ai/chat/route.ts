@@ -9,6 +9,7 @@ import {
 import { completeChat, streamChat, type ServiceContext } from "@/lib/openrouter/service";
 import { fromCaughtError } from "@/lib/openrouter/errors";
 import { fail, handleRouteError, ok } from "@/lib/api/response";
+import { logger } from "@/lib/logger";
 import { AppError, appErrors } from "@/lib/errors/app-error";
 import { ERROR_CODES } from "@/lib/errors/error-codes";
 import { getProductionRateLimiter } from "@/lib/ai/rate-limit/config";
@@ -152,11 +153,27 @@ export async function POST(req: Request): Promise<Response> {
     }
 
     const complete = await completeChat(getOpenRouterClient(), providerRequest, serviceContext);
+    logger.info("chat.complete", {
+      requestId,
+      model: complete.model,
+      streamed: false,
+      tokens: complete.usage?.totalTokens,
+    });
     return ok(complete, { headers: { "X-Request-Id": requestId } });
   } catch (error) {
-    if (error instanceof AppError) {
-      return fail(error, { headers: { "X-Request-Id": requestId } });
+    const app = error instanceof AppError ? error : undefined;
+    if (app) {
+      logger.warn("chat.failed", {
+        requestId,
+        code: app.code,
+        status: app.status,
+      });
+      return fail(app, { headers: { "X-Request-Id": requestId } });
     }
+    logger.error("chat.unexpected", {
+      requestId,
+      error: error instanceof Error ? error.message : String(error),
+    });
     return handleRouteError(error, { route: "/api/ai/chat", requestId });
   }
 }

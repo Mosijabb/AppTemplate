@@ -3,16 +3,29 @@
 import { Card, CardBody, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { EmptyState } from "@/components/feedback/empty-state";
 import { Separator } from "@/components/ui/separator";
 import { Users, MessageSquare, Bot, Settings, Plus, BarChart3 } from "lucide-react";
 import Link from "next/link";
 
+export interface ActivityEntry {
+  id: string;
+  title: string;
+  timestamp: string;
+}
+
 interface DashboardClientProps {
   user: { name: string | null; email: string; image: string | null; createdAt: string | Date };
   stats: { chats: number; messages: number };
+  /** Recent activity rows. Empty renders the empty state. */
+  recentActivity?: ActivityEntry[];
 }
 
-export function DashboardClient({ user, stats }: DashboardClientProps) {
+export function DashboardClient({
+  user,
+  stats,
+  recentActivity = [],
+}: DashboardClientProps) {
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
@@ -88,19 +101,34 @@ export function DashboardClient({ user, stats }: DashboardClientProps) {
             <CardTitle className="flex items-center gap-2"><Bot className="h-4 w-4" /> Recent Activity</CardTitle>
           </CardHeader>
           <CardBody className="space-y-3">
-            <div className="flex items-center justify-between p-3 rounded-lg bg-muted">
-              <div className="flex items-center gap-3">
-                <div className="h-8 w-8 rounded-full bg-primary/10 flex items-center justify-center">
-                  <Bot className="h-4 w-4 text-primary" />
-                </div>
-                <div>
-                  <p className="font-medium">Started new chat</p>
-                  <p className="text-sm text-muted-foreground">Just now</p>
-                </div>
-              </div>
-              <Badge variant="neutral">OpenRouter</Badge>
-            </div>
-            <p className="text-sm text-muted-foreground text-center">More activity will appear here as you use the app</p>
+            {recentActivity.length === 0 ? (
+              <EmptyState
+                title="No activity yet"
+                description="Start a chat and it will show up here."
+                action={
+                  <Button asChild variant="outline" size="sm">
+                    <Link href="/playground">New chat</Link>
+                  </Button>
+                }
+              />
+            ) : (
+              <>
+                {recentActivity.map((entry) => (
+                  <div key={entry.id} className="flex items-center justify-between p-3 rounded-lg bg-muted">
+                    <div className="flex items-center gap-3">
+                      <div className="h-8 w-8 rounded-full bg-primary/10 flex items-center justify-center">
+                        <Bot className="h-4 w-4 text-primary" />
+                      </div>
+                      <div>
+                        <p className="font-medium">{entry.title}</p>
+                        <p className="text-sm text-muted-foreground">{entry.timestamp}</p>
+                      </div>
+                    </div>
+                    <Badge variant="neutral">OpenRouter</Badge>
+                  </div>
+                ))}
+              </>
+            )}
           </CardBody>
         </Card>
       </div>

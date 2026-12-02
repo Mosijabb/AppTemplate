@@ -1,6 +1,9 @@
 import type { OpenRouter } from "@openrouter/sdk";
 
 import { fromCaughtError } from "@/lib/openrouter/errors";
+import { AppError } from "@/lib/errors/app-error";
+import { ERROR_CODES } from "@/lib/errors/error-codes";
+import type { ZodType } from "zod";
 import type { GenerationLimits, OpenRouterChatRequest } from "@/lib/openrouter/config";
 
 /** The subset of the SDK stream chunk this service consumes. */
@@ -20,11 +23,15 @@ export interface OpenRouterStreamChunk {
 }
 
 /** A single completion result with normalized, provider-shaped data. */
-export interface CompletionResult {
+export interface CompletionResult<T = string> {
   /** The provider's model ID for this response. */
   model: string;
-  /** The final assistant text. */
-  text: string;
+  /**
+   * For unstructured requests this is the assistant text; for structured requests
+   * (`completeChatStructured`) it is the validated object. The generic parameter
+   * makes that distinction explicit.
+   */
+  text: T;
   /** Token counts when the provider supplied them. */
   usage?: {
     promptTokens?: number;
@@ -205,8 +212,101 @@ export async function* streamChat(
 }
 
 // ---------------------------------------------------------------------------
-// Capability probing
+// Structured (JSON-schema-constrained) outputs
 // ---------------------------------------------------------------------------
+
+/**
+ * Run a non-streaming completion constrained to a JSON schema, then validate the
+ * returned text against `schema` before resolving.
+ *
+ * The provider is asked to produce JSON matching `responseSchema`; we still
+ * parse and validate with a Zod schema so a malformed/contractual change from the
+ * provider surfaces as a typed error rather than a silently malformed object.
+ *
+ * @throws {AppError} with code `VALIDATION_ERROR` when the provider returns text
+ * that is not valid JSON or does not match the schema.
+ */
+export async function completeChatStructured<T>(
+  client: OpenRouter,
+  input: OpenRouterChatRequest & {
+    responseSchema: NonNullable<OpenRouterChatRequest["responseSchema"]>;
+  },
+  schema: ZodType<T>,
+  context: ServiceContext
+): Promise<CompletionResult<T>> {
+  const { responseSchema, ...request } = input;
+
+  const result = await client.chat.send(
+    {
+      chatRequest: {
+        model: request.model,
+        messages: request.messages,
+        temperature: request.temperature,
+        maxCompletionTokens: request.maxTokens,
+        responseFormat: {
+          type: "json_schema",
+          jsonSchema: {
+            name: responseSchema.name,
+            description: responseSchema.description,
+            schema: responseSchema.schema,
+            strict: true,
+          },
+        },
+      },
+      xOpenRouterMetadata: "disabled",
+    },
+    { timeoutMs: context.limits.timeoutMs }
+  );
+
+  const choice = result.choices[0];
+  const text = extractText(choice as { delta?: { content?: string | null } } | undefined);
+
+  const parsed = parseJson(text, context);
+  const validated = schema.safeParse(parsed);
+  if (!validated.success) {
+    throw new AppError({
+      code: ERROR_CODES.VALIDATION_ERROR,
+      message: "The provider returned output that did not match the expected shape.",
+      details: { requestId: context.requestId },
+      cause: validated.error,
+    });
+  }
+
+  return {
+    model: result.model,
+    text: validated.data,
+    usage: result.usage
+      ? {
+          promptTokens: result.usage.promptTokens ?? undefined,
+          completionTokens: result.usage.completionTokens ?? undefined,
+          totalTokens: result.usage.totalTokens ?? undefined,
+        }
+      : null,
+    requestId: context.requestId,
+  };
+}
+
+function parseJson(
+  text: string,
+  context: ServiceContext
+): unknown {
+  const trimmed = text.trim();
+  // Some providers wrap JSON in a code fence even when constrained; strip it.
+  const fenced = trimmed.match(/^```(?:json)?\s*([\s\S]*?)\s*```$/);
+  // `match` captures; the group is present when the regex matched, but TS
+  // narrows it to `string | undefined` under `noUncheckedIndexedAccess`.
+  const candidate = fenced?.[1] ?? trimmed;
+  try {
+    return JSON.parse(candidate);
+  } catch (error) {
+    throw new AppError({
+      code: ERROR_CODES.VALIDATION_ERROR,
+      message: "The provider returned output that was not valid JSON.",
+      details: { requestId: context.requestId },
+      cause: error,
+    });
+  }
+}
 
 /**
  * Look up a model's metadata from the provider.

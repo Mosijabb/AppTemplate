@@ -4,16 +4,11 @@
 // Server-only guardrail.
 //
 // This module is imported exclusively from server-side code (Route Handlers,
-// Server Actions and `src/lib/openrouter/*`). It must never be imported by a
-// "use client" module or any file reachable from the client bundle.
-//
-// The `server-only` npm package is *not* installed on purpose: Phase 1 keeps the
-// dependency surface minimal, and CI's `grep -rl "OPENROUTER_API_KEY"
-// src --include=*.tsx` check plus the client import graph cover the same
-// requirement without an extra runtime package. Phase 10 verifies both checks;
-// if either becomes insufficient, add `server-only` as a dependency and import
-// it at the top of this file.
-// ---------------------------------------------------------------------------
+// Server Actions and `src/lib/openrouter/*`). The `server-only` package makes a
+// client import a *build error*, closing the gap the old grep-based check left
+// open: a `"use client"` module that transitively imports this file fails the
+// build instead of silently shipping server code to the browser.
+import "server-only";
 
 import { z } from "zod";
 

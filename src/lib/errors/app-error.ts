@@ -29,6 +29,8 @@ export interface AppErrorOptions {
   status?: number;
   /** When true, `message` is replaced by a generic one for external exposure. */
   expose?: boolean;
+  /** Correlation id (e.g. the request id) surfaced in logs and on internal errors. */
+  requestId?: string;
 }
 
 /**
@@ -42,9 +44,11 @@ export class AppError extends Error {
   declare readonly details?: Record<string, unknown>;
   /** When true, `message` is a generic fallback and must not leak specifics. */
   declare readonly isInternal: boolean;
+  /** Correlation id, if the caller supplied one. */
+  declare readonly requestId?: string;
 
   constructor(options: AppErrorOptions) {
-    const { code, message, cause, details, status, expose = false } = options;
+    const { code, message, cause, details, status, expose = false, requestId } = options;
     const base = DEFAULT_MESSAGES[code];
     const generic = code === ERROR_CODES.INTERNAL_ERROR ? DEFAULT_MESSAGES[ERROR_CODES.INTERNAL_ERROR] : base;
 
@@ -63,6 +67,7 @@ export class AppError extends Error {
     this.status = status ?? DEFAULT_HTTP_STATUS[code];
     this.cause = cause;
     this.details = details;
+    this.requestId = requestId;
     // Any error whose code is INTERNAL_ERROR is internal by definition, and
     // `expose` additionally forces a generic message. Never trust a caller to
     // remember to set `expose`.

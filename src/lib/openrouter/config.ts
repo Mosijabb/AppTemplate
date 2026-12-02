@@ -24,6 +24,21 @@ export interface OpenRouterChatRequestInput {
   maxTokens?: number;
   /** Sampling temperature (0–2). */
   temperature?: number;
+  /**
+   * Optional JSON Schema the response must conform to (structured outputs).
+   *
+   * The schema is passed to the provider as a JSON-Schema response format and
+   * the raw output is validated against a Zod schema by `completeChatStructured`
+   * before it is returned to a caller.
+   */
+  responseSchema?: {
+    /** Stable name (a-z A-Z 0-9 _ -, max 64 chars) used by the provider. */
+    name: string;
+    /** Human-readable description of the shape. */
+    description?: string;
+    /** The JSON Schema (object shape) the response must conform to. */
+    schema: Record<string, unknown>;
+  };
 }
 
 export interface OpenRouterMessage {
@@ -54,6 +69,13 @@ const chatRequestSchema = z.object({
     .max(200),
   maxTokens: z.number().int().positive().max(16_384).optional(),
   temperature: z.number().min(0).max(2).optional(),
+  responseSchema: z
+    .object({
+      name: z.string().min(1).max(64).regex(/^[a-zA-Z0-9_-]+$/),
+      description: z.string().max(1_000).optional(),
+      schema: z.record(z.string(), z.unknown()),
+    })
+    .optional(),
 });
 
 export type OpenRouterChatRequest = z.infer<typeof chatRequestSchema>;

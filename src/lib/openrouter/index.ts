@@ -30,5 +30,11 @@ export {
   type OpenRouterModelId,
 } from "./models";
 export { fromCaughtError, normalizeOpenRouterError } from "./errors";
-export type { CompletionResult, OpenRouterStreamChunk, ServiceContext, StreamDelta, StreamUpdate } from "./service";
-export { completeChat, getModelCapabilities, streamChat } from "./service";
+export type {
+  CompletionResult,
+  OpenRouterStreamChunk,
+  ServiceContext,
+  StreamDelta,
+  StreamUpdate,
+} from "./service";
+export { completeChat, completeChatStructured, getModelCapabilities, streamChat } from "./service";

@@ -1,3 +1,5 @@
+import "server-only";
+
 import { OpenRouter } from "@openrouter/sdk";
 
 import { resolveOpenRouterConfig } from "@/lib/openrouter/config";

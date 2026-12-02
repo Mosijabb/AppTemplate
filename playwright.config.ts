@@ -32,9 +32,15 @@ export default defineConfig({
   webServer: process.env.E2E_BASE_URL
     ? undefined
     : {
-        command: "npm run dev",
+        // In CI we serve the production build (more representative than dev, and
+        // it exercises the real headers/runtime path). Locally this falls back
+        // to the dev server via the `E2E_USE_DEV` escape hatch.
+        command: process.env.CI ? "npm run start" : "npm run dev",
         url: BASE_URL,
         reuseExistingServer: !process.env.CI,
         timeout: 120_000,
+        env: process.env.CI
+          ? { PORT: String(PORT), HOSTNAME: "127.0.0.1" }
+          : undefined,
       },
 });

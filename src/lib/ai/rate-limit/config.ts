@@ -93,14 +93,12 @@ export function getProductionRateLimiter(env: NodeJS.ProcessEnv = process.env): 
     );
   }
 
-  // Dev/test affordance only, explicitly gated.
-  if (env.NODE_ENV !== "production" && !env.RATE_LIMIT_PERSISTENT) {
-    const allowDevFallback = env.AI_ALLOW_IN_MEMORY_DEV_FALLBACK === "true";
-    if (allowDevFallback) {
-      return createInMemoryRateLimiter();
-    }
+  // Non-production: in-memory limiter is acceptable for local development.
+  if (env.NODE_ENV !== "production") {
+    return createInMemoryRateLimiter();
   }
 
+  // Production: must have a persistent limiter explicitly opted into.
   if (!config.persistent) {
     // Hard stop: no persistent limiter and no explicit opt-in means we do not
     // start. This is the "no silent fallback" rule.

@@ -20,6 +20,18 @@ interface Message {
   createdAt: string;
 }
 
+interface AiStatus {
+  configured: boolean;
+  defaultModel: string;
+  allowedModels: string[];
+  rateLimit: {
+    enabled: boolean;
+    persistent: boolean;
+    limit: number;
+    windowMs: number;
+  };
+}
+
 const MODELS = [
   { id: "openrouter/auto", label: "Auto (OpenRouter)" },
   { id: "openrouter/free", label: "Free tier" },
@@ -79,6 +91,9 @@ async function streamResponse(
  * Chat history lives in React state only — there is no server persistence in
  * this template. Every AI request goes through `POST /api/ai/chat`, which is
  * backed by the shared OpenRouter service (server-side only).
+ *
+ * The Playground displays whether OpenRouter is configured. When it is not,
+ * a clear setup message is shown and no request is attempted.
  */
 export function PlaygroundClient() {
   const [messages, setMessages] = useState<Message[]>([]);
@@ -88,6 +103,8 @@ export function PlaygroundClient() {
   const [temperature, setTemperature] = useState(0.7);
   const [maxTokens, setMaxTokens] = useState(512);
   const [systemPrompt, setSystemPrompt] = useState("");
+  const [status, setStatus] = useState<AiStatus | null>(null);
+  const [statusLoading, setStatusLoading] = useState(true);
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
   function scrollToBottom() {
@@ -116,9 +133,31 @@ export function PlaygroundClient() {
     scrollToBottom();
   }, [messages]);
 
+  useEffect(() => {
+    let cancelled = false;
+    async function fetchStatus() {
+      try {
+        const res = await fetch("/api/ai/status");
+        if (!res.ok) return;
+        const data = (await res.json()) as AiStatus;
+        if (!cancelled) setStatus(data);
+      } catch {
+        // Ignore — status stays null, treated as not configured
+      } finally {
+        if (!cancelled) setStatusLoading(false);
+      }
+    }
+    fetchStatus();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const configured = status?.configured ?? false;
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (!input.trim() || streaming) return;
+    if (!input.trim() || streaming || !configured) return;
 
     const userContent = input;
     setInput("");
@@ -179,6 +218,44 @@ export function PlaygroundClient() {
     }
   }
 
+  if (statusLoading) {
+    return (
+      <div className="h-screen bg-background flex items-center justify-center">
+        <Spinner label="Checking AI configuration..." />
+      </div>
+    );
+  }
+
+  if (!configured) {
+    return (
+      <div className="h-screen bg-background flex items-center justify-center">
+        <div className="max-w-md px-6 text-center">
+          <div className="flex size-16 items-center justify-center rounded-full bg-warning/10 text-warning mx-auto mb-6">
+            <span className="text-2xl">⚠️</span>
+          </div>
+          <h2 className="text-xl font-semibold text-foreground mb-3">OpenRouter not configured</h2>
+          <p className="text-muted-foreground mb-6">
+            The AI Playground requires a server-side OpenRouter API key. To enable it:
+          </p>
+          <div className="bg-surface-secondary border border-border rounded-lg p-4 mb-6 text-left">
+            <p className="text-xs font-medium text-muted-foreground mb-3">Create a `.env` file with:</p>
+            <pre className="text-sm font-mono bg-background p-3 rounded overflow-x-auto whitespace-pre break-all">
+OPENROUTER_API_KEY=sk-your-key
+OPENROUTER_DEFAULT_MODEL=openrouter/auto
+OPENROUTER_ALLOWED_MODELS=openrouter/auto
+AI_API_ENABLED=true
+RATE_LIMIT_PERSISTENT=true
+            </pre>
+          </div>
+          <p className="text-sm text-muted-foreground">
+            Never expose <code className="font-mono">OPENROUTER_API_KEY</code> to the browser — it must
+            remain server-side only.
+          </p>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="h-screen bg-background flex">
       <aside className="w-80 border-r border-border bg-surface flex flex-col">
@@ -210,6 +287,9 @@ export function PlaygroundClient() {
                     <option key={m.id} value={m.id}>{m.label}</option>
                   ))}
                 </select>
+                <Badge variant={status?.allowedModels.includes(model) ? "neutral" : "danger"} className="text-[10px] ml-2">
+                  {status?.allowedModels.includes(model) ? "Allowed" : "Not allowed"}
+                </Badge>
                 <ThemeToggle />
               </div>
               <div className="mt-2 space-y-4">
@@ -291,7 +371,7 @@ export function PlaygroundClient() {
                 <Button type="button" variant="outline" onClick={handleExport} disabled={messages.length === 0} className="self-end mb-1">
                   <Download className="h-4 w-4" />
                 </Button>
-                <Button type="submit" disabled={streaming || !input.trim()} className="self-end mb-1">
+                <Button type="submit" disabled={streaming || !input.trim() || !configured} className="self-end mb-1">
                   {streaming ? <Spinner className="h-4 w-4" /> : <Send className="h-4 w-4" />}
                 </Button>
               </div>

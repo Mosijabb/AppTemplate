@@ -1,20 +1,23 @@
-import { auth } from "@/auth";
-import { prisma } from "@/lib/prisma";
-import { redirect } from "next/navigation";
 import { SettingsClient } from "@/features/settings/SettingsClient";
 
 export const metadata = { title: "Settings" };
+export const dynamic = "force-dynamic";
 
-export default async function SettingsRoute() {
-  const session = await auth();
-  if (!session?.user?.id) redirect("/auth/signin?callbackUrl=/settings");
-
-  const user = await prisma.user.findUnique({
-    where: { id: session.user.id },
-    select: { name: true, email: true, image: true, createdAt: true, emailVerified: true },
-  });
-
-  if (!user) redirect("/auth/signin?callbackUrl=/settings");
+/**
+ * Public settings route. No authentication is required in this template;
+ * authentication is an optional extension per the architecture spec.
+ *
+ * User data is placeholder/demo data. Future applications replace this with
+ * their own data layer.
+ */
+export default function SettingsRoute() {
+  const user = {
+    name: "Demo User",
+    email: "demo@example.com",
+    image: null,
+    emailVerified: new Date("2024-01-15"),
+    createdAt: new Date("2024-01-15"),
+  };
 
   return <SettingsClient user={user} />;
 }

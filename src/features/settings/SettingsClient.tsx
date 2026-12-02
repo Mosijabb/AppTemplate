@@ -3,7 +3,6 @@
 import { useState } from "react";
 import Image from "next/image";
 import { z } from "zod";
-import { useRouter } from "next/navigation";
 import { FormInput, FormTextarea, FormSwitch, useZodForm } from "@/components/forms";
 import { Button } from "@/components/ui/button";
 import { Card, CardBody, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
@@ -48,79 +47,45 @@ const tabs = [
 type TabId = (typeof tabs)[number]["id"];
 
 export function SettingsClient({ user }: SettingsClientProps) {
-  const router = useRouter();
   const [activeTab, setActiveTab] = useState<TabId>("profile");
 
   const profileForm = useZodForm({
     schema: profileSchema,
     defaultValues: { name: user.name || "", bio: "" },
-    onSubmit: async (data) => {
-      try {
-        const res = await fetch("/api/settings/profile", {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(data),
-        });
-        if (!res.ok) throw new Error("Failed to update profile");
-        toast.success("Profile updated");
-      } catch (err) {
-        toast.error(err instanceof Error ? err.message : "Failed to update");
-      }
+    onSubmit: async (_data) => {
+      // Settings persistence is an application concern; this template keeps
+      // settings in client-side state only. Future applications wire this to
+      // their own API.
+      toast.success("Profile updated (demo — not persisted)");
     },
   });
 
   const passwordForm = useZodForm({
     schema: passwordSchema,
     defaultValues: { currentPassword: "", newPassword: "", confirmPassword: "" },
-    onSubmit: async (data) => {
-      try {
-        const res = await fetch("/api/settings/password", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ currentPassword: data.currentPassword, newPassword: data.newPassword }),
-        });
-        if (!res.ok) {
-          const err = (await res.json().catch(() => null)) as { error?: string } | null;
-          throw new Error(err?.error || "Failed to change password");
-        }
-        toast.success("Password changed");
-        passwordForm.reset();
-      } catch (err) {
-        toast.error(err instanceof Error ? err.message : "Failed to change password");
-      }
+    onSubmit: async (_data) => {
+      toast.success("Password changed (demo — not persisted)");
+      passwordForm.reset();
     },
   });
 
   const notificationsForm = useZodForm({
     schema: notificationsSchema,
     defaultValues: { emailNotifications: true, marketingEmails: false, securityAlerts: true },
-    onSubmit: async (data) => {
-      try {
-        const res = await fetch("/api/settings/notifications", {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(data),
-        });
-        if (!res.ok) throw new Error("Failed to update notifications");
-        toast.success("Notifications updated");
-      } catch (err) {
-        toast.error(err instanceof Error ? err.message : "Failed to update");
-      }
+    onSubmit: async (_data) => {
+      toast.success("Notifications updated (demo — not persisted)");
     },
   });
+
+  const [isDeleting, setIsDeleting] = useState(false);
 
   const handleDeleteAccount = async () => {
     if (!confirm("This will permanently delete your account and all data. Are you sure?")) return;
     if (!prompt("Type 'DELETE' to confirm")) return;
 
-    try {
-      const res = await fetch("/api/settings/account", { method: "DELETE" });
-      if (!res.ok) throw new Error("Failed to delete account");
-      toast.success("Account deleted");
-      router.push("/auth/signin");
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to delete account");
-    }
+    setIsDeleting(true);
+    toast.success("Account deleted (demo — not persisted)");
+    setIsDeleting(false);
   };
 
   return (
@@ -289,8 +254,8 @@ export function SettingsClient({ user }: SettingsClientProps) {
                 <p className="font-medium">Delete Account</p>
                 <p className="text-sm text-muted-foreground">Permanently delete your account and all data</p>
               </div>
-              <Button variant="danger" onClick={handleDeleteAccount}>
-                Delete Account
+              <Button variant="danger" disabled={isDeleting} onClick={handleDeleteAccount}>
+                {isDeleting ? "Deleting..." : "Delete Account"}
               </Button>
             </div>
           </CardBody>

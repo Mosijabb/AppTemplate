@@ -20,7 +20,7 @@ import { useForm } from "react-hook-form";
  * );
  * ```
  */
-// eslint-disable-line @typescript-eslint/no-explicit-any
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
 export function useFormReset(defaultValues: any, onReset?: () => void) {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const form = useForm<any>({
@@ -29,7 +29,6 @@ export function useFormReset(defaultValues: any, onReset?: () => void) {
   });
 
   const resetForm = () => {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     form.reset(defaultValues);
     if (onReset) {
       onReset();

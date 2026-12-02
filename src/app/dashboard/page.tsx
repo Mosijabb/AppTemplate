@@ -1,24 +1,23 @@
-import { auth } from "@/auth";
-import { prisma } from "@/lib/prisma";
-import { redirect } from "next/navigation";
 import { DashboardClient } from "@/features/dashboard/DashboardClient";
 
 export const metadata = { title: "Dashboard" };
 
-export default async function DashboardRoute() {
-  const session = await auth();
-  if (!session?.user?.id) redirect("/auth/signin?callbackUrl=/dashboard");
+/**
+ * Public dashboard route. No authentication is required in this template;
+ * authentication is an optional extension per the architecture spec.
+ *
+ * Stats are placeholder/demo data. Future applications replace this with
+ * their own data layer.
+ */
+export default function DashboardRoute() {
+  const user = {
+    name: "Demo User",
+    email: "demo@example.com",
+    image: null,
+    createdAt: new Date("2024-01-15"),
+  };
 
-  const [user, chatsCount, messagesCount] = await Promise.all([
-    prisma.user.findUnique({
-      where: { id: session.user.id },
-      select: { name: true, email: true, image: true, createdAt: true },
-    }),
-    prisma.chat.count({ where: { userId: session.user.id } }),
-    prisma.message.count({ where: { chat: { userId: session.user.id } } }),
-  ]);
+  const stats = { chats: 3, messages: 12 };
 
-  if (!user) redirect("/auth/signin?callbackUrl=/dashboard");
-
-  return <DashboardClient user={user} stats={{ chats: chatsCount, messages: messagesCount }} />;
+  return <DashboardClient user={user} stats={stats} />;
 }

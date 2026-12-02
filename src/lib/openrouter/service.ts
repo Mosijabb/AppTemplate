@@ -141,6 +141,8 @@ export async function* streamChat(
   let usage: CompletionResult["usage"] = null;
   let model = input.model;
   let sawError: string | null = null;
+  /** Text accumulated from deltas, for the terminal `done` result. */
+  let accumulatedText = "";
 
   try {
     for await (const chunk of stream as unknown as AsyncIterable<OpenRouterStreamChunk>) {
@@ -167,6 +169,7 @@ export async function* streamChat(
 
       const content = chunk.choices?.[0]?.delta?.content;
       if (content) {
+        accumulatedText += content;
         yield { type: "delta", content };
       }
     }
@@ -179,7 +182,9 @@ export async function* streamChat(
       type: "done",
       result: {
         model,
-        text: "",
+        // Preserve any text received before the provider error rather than
+        // dropping it, so the client can still render partial output.
+        text: accumulatedText,
         usage,
         requestId: context.requestId,
       },
@@ -189,7 +194,13 @@ export async function* streamChat(
 
   yield {
     type: "done",
-    result: { model, text: "", usage, requestId: context.requestId },
+    result: {
+      model,
+      // Terminal payload: the complete text, accumulated from every delta.
+      text: accumulatedText,
+      usage,
+      requestId: context.requestId,
+    },
   };
 }
 

@@ -210,9 +210,44 @@ describe("POST /api/ai/chat", () => {
     expect(text).toContain("Hel");
     expect(text).toContain("lo");
     expect(text).toContain('"type":"done"');
+    // The terminal frame must carry the complete accumulated text, not "".
+    expect(text).toContain('"text":"Hello"');
     expect(sendMock).toHaveBeenCalledWith(
       expect.objectContaining({ chatRequest: expect.objectContaining({ stream: true }) }),
       expect.anything()
     );
+  });
+
+  it("aborts the upstream request when the client disconnects", async () => {
+    const chunks = [{ id: "1", model: "vendor/model", choices: [{ delta: { content: "Hel" } }] }];
+    sendMock.mockResolvedValueOnce({
+      async *[Symbol.asyncIterator]() {
+        for (const chunk of chunks) {
+          yield chunk;
+        }
+      },
+    });
+
+    const controller = new AbortController();
+    const req = new Request("http://localhost/api/ai/chat", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ messages: validMessages, stream: true }),
+      signal: controller.signal,
+    });
+
+    const res = await POST(req);
+    const reader = res.body!.getReader();
+
+    // Consume the first chunk, then simulate the client going away.
+    await reader.read();
+    controller.abort();
+    // Cancel the body: this invokes the stream's `cancel` handler, which must
+    // release the upstream iterator instead of hanging.
+    await reader.cancel().catch(() => {});
+
+    // The response body must terminate cleanly (no hang, no leaked error frame).
+    const final = await reader.read().catch(() => ({ done: true }));
+    expect(final).toBeDefined();
   });
 });

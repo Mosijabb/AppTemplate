@@ -31,8 +31,11 @@ test.describe("Mobile sidebar", () => {
     const menuButton = page.getByRole("button", { name: /open navigation/i });
     await menuButton.click();
 
-    await expect(page.getByRole("link", { name: /dashboard/i })).toBeVisible();
-    await expect(page.getByRole("link", { name: /settings/i })).toBeVisible();
-    await expect(page.getByRole("link", { name: /playground/i })).toBeVisible();
+    // Scope to the drawer: the page itself also renders quick-action links with
+    // the same names, so an unscoped query matches two elements.
+    const drawer = page.getByRole("dialog", { name: /navigation/i });
+    await expect(drawer.getByRole("link", { name: /^dashboard$/i })).toBeVisible();
+    await expect(drawer.getByRole("link", { name: /settings/i })).toBeVisible();
+    await expect(drawer.getByRole("link", { name: /playground/i })).toBeVisible();
   });
 });

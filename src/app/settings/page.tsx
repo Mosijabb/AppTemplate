@@ -1,3 +1,4 @@
+import { AppLayout } from "@/components/layout";
 import { SettingsClient } from "@/features/settings/SettingsClient";
 
 export const metadata = { title: "Settings" };
@@ -19,5 +20,9 @@ export default function SettingsRoute() {
     createdAt: "2024-01-15",
   };
 
-  return <SettingsClient user={user} />;
+  return (
+    <AppLayout>
+      <SettingsClient user={user} />
+    </AppLayout>
+  );
 }

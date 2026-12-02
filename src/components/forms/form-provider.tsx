@@ -3,7 +3,7 @@
 import { useForm, FormProvider as RHFFormProvider } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { ReactNode, type FormEvent } from "react";
+import { type FormEvent, type ReactNode } from "react";
 
 // The generic `any` defaults here are intentional: RHF v7 / Zod 4 do not expose a
 // usable field-value generic for inferred (refined) schemas. Consumers still get
@@ -40,13 +40,15 @@ export function useZodForm<T = any>(config: FormConfig<T>): FormReturn {
     mode: "onBlur",
   });
 
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const submitHandler = form.handleSubmit(config.onSubmit as any);
+  // Build RHF's submit handler once. `handleSubmit` returns a function that
+  // accepts the form's submit event and runs the resolver, then calls `onSubmit`
+  // with the parsed data. Exposing it directly (rather than re-wrapping it) means
+  // the event flows through exactly once.
+  const handleSubmit = form.handleSubmit((data) => config.onSubmit(data));
 
   const onSubmit = (e?: FormEvent<HTMLFormElement>) => {
     e?.preventDefault();
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    return submitHandler(e?.nativeEvent as any);
+    return handleSubmit(e);
   };
 
   return { ...form, onSubmit } as unknown as FormReturn;

@@ -7,7 +7,7 @@ import Link from "next/link";
 import { Stepper } from "@/components/ui/stepper";
 import { Button } from "@/components/ui/button";
 import { Card, CardBody, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
-import { FormProvider, useZodForm } from "@/components/forms";
+import { FormProvider, FormInput, FormSelect, FormCheckbox } from "@/components/forms";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 
 const steps = [
@@ -46,58 +46,62 @@ function StepContent({ step }: { step: StepId }) {
     case "Personal Info":
       return (
         <div className="space-y-4">
-          <label className="text-sm font-medium text-foreground">Full Name</label>
-          <input
-            defaultValue=""
-            className="h-10 w-full rounded-md border border-border bg-background px-3 py-2 text-sm"
-            placeholder="John Doe"
+          <FormInput
+            name="name"
+            label="Full Name"
+            inputProps={{ placeholder: "John Doe", required: true, autoComplete: "name" }}
           />
-          <label className="text-sm font-medium text-foreground mt-4">Email Address</label>
-          <input
-            type="email"
-            defaultValue=""
-            className="h-10 w-full rounded-md border border-border bg-background px-3 py-2 text-sm"
-            placeholder="you@example.com"
+          <FormInput
+            name="email"
+            label="Email Address"
+            inputProps={{
+              type: "email",
+              placeholder: "you@example.com",
+              required: true,
+              autoComplete: "email",
+            }}
           />
         </div>
       );
     case "Account Details":
       return (
         <div className="space-y-4">
-          <label className="text-sm font-medium text-foreground">Username</label>
-          <input
-            defaultValue=""
-            className="h-10 w-full rounded-md border border-border bg-background px-3 py-2 text-sm"
-            placeholder="@johndoe"
+          <FormInput
+            name="username"
+            label="Username"
+            inputProps={{ placeholder: "@johndoe", required: true, autoComplete: "username" }}
           />
-          <label className="text-sm font-medium text-foreground mt-4">Password</label>
-          <input
-            type="password"
-            defaultValue=""
-            className="h-10 w-full rounded-md border border-border bg-background px-3 py-2 text-sm"
-            placeholder="••••••••"
+          <FormInput
+            name="password"
+            label="Password"
+            inputProps={{
+              type: "password",
+              placeholder: "••••••••",
+              required: true,
+              autoComplete: "new-password",
+            }}
           />
         </div>
       );
     case "Preferences":
       return (
         <div className="space-y-4">
-          <div className="flex items-start gap-3">
-            <input id="notifications" type="checkbox" defaultChecked={false} className="mt-1" />
-            <label htmlFor="notifications" className="text-sm text-foreground">
-              Enable notifications
-            </label>
-          </div>
-          <label className="text-sm font-medium text-foreground">Timezone</label>
-          <select
-            defaultValue="UTC"
-            className="h-10 w-full rounded-md border border-border bg-background px-3 py-2 text-sm"
-          >
-            <option value="UTC">UTC</option>
-            <option value="America/New_York">Eastern Time</option>
-            <option value="America/Los_Angeles">Pacific Time</option>
-            <option value="Europe/London">London Time</option>
-          </select>
+          <FormCheckbox
+            name="notifications"
+            label="Enable notifications"
+            description="Receive an email when something important happens."
+          />
+          <FormSelect
+            name="timezone"
+            label="Timezone"
+            placeholder="Select a timezone"
+            options={[
+              { value: "UTC", label: "UTC" },
+              { value: "America/New_York", label: "Eastern Time" },
+              { value: "America/Los_Angeles", label: "Pacific Time" },
+              { value: "Europe/London", label: "London Time" },
+            ]}
+          />
         </div>
       );
     case "Review":
@@ -133,40 +137,37 @@ export default function WorkflowPage() {
   const canGoNext = activeStepIndex < steps.length - 1;
   const canGoPrevious = activeStepIndex > 0;
 
-  const form = useZodForm({
-    schema: allStepSchemas[stepId],
-    defaultValues: {},
-    onSubmit: async () => {
-      setError(null);
-
-      if (canGoNext) {
-        setCompletedSteps((prev) => {
-          if (prev.includes(activeStepIndex)) return prev;
-          return [...prev, activeStepIndex];
-        });
-        setActiveStepIndex((prev) => prev + 1);
-      } else {
-        try {
-          await new Promise((resolve, reject) => {
-            setTimeout(() => {
-              if (Math.random() < 0.9) {
-                resolve(void 0);
-              } else {
-                reject(new Error("Server temporarily unavailable. Please try again."));
-              }
-            }, 800);
-          });
-          setSubmitted(true);
-        } catch (err) {
-          setError(err instanceof Error ? err.message : "Submission failed. Please try again.");
-        }
-      }
-    },
-  });
-
   const goToPrevious = () => {
     setError(null);
     setActiveStepIndex((prev) => prev - 1);
+  };
+
+  const advance = async () => {
+    setError(null);
+
+    if (canGoNext) {
+      setCompletedSteps((prev) => {
+        if (prev.includes(activeStepIndex)) return prev;
+        return [...prev, activeStepIndex];
+      });
+      setActiveStepIndex((prev) => prev + 1);
+      return;
+    }
+
+    try {
+      await new Promise((resolve, reject) => {
+        setTimeout(() => {
+          if (Math.random() < 0.9) {
+            resolve(void 0);
+          } else {
+            reject(new Error("Server temporarily unavailable. Please try again."));
+          }
+        }, 800);
+      });
+      setSubmitted(true);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Submission failed. Please try again.");
+    }
   };
 
   if (submitted) {
@@ -222,7 +223,7 @@ export default function WorkflowPage() {
                 // eslint-disable-next-line @typescript-eslint/no-explicit-any
                 schema: allStepSchemas[stepId] as z.ZodType<any>,
                 defaultValues: {},
-                onSubmit: form.onSubmit,
+                onSubmit: advance,
               }}
             >
               {(f) => (

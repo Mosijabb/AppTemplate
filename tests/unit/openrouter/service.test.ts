@@ -150,17 +150,39 @@ describe("streamChat", () => {
     expect(updates[1]).toMatchObject({ type: "delta", content: "lo" });
   });
 
-  it("yields a done update with empty text when the stream ends", async () => {
-    const { client } = fakeClient({ chunks: [] });
-    const updates: unknown[] = [];
+  it("carries the full accumulated text on the final done update", async () => {
+    const { client } = fakeClient({ chunks: [deltaChunk("Hel"), deltaChunk("lo")] });
+
+    const updates: Array<{ type: string; content?: string; result?: { text: string } }> = [];
     for await (const update of streamChat(
       client as never,
       { model: "vendor/model", messages: [] },
       context
     )) {
-      updates.push(update);
+      updates.push(update as { type: string; content?: string; result?: { text: string } });
     }
-    expect(updates.at(-1)).toMatchObject({ type: "done" });
+
+    expect(updates.map((u) => u.type)).toEqual(["delta", "delta", "done"]);
+    // Deltas are yielded as they arrive ...
+    expect(updates[0]).toMatchObject({ type: "delta", content: "Hel" });
+    expect(updates[1]).toMatchObject({ type: "delta", content: "lo" });
+    // ... and the terminal payload must contain the whole completion, not just
+    // an empty string. This is the regression guard for "deltas are dropped".
+    expect(updates.at(-1)?.result?.text).toBe("Hello");
+  });
+
+  it("yields a done update with empty text when the stream ends with no content", async () => {
+    const { client } = fakeClient({ chunks: [] });
+    const updates: Array<{ type: string; result?: { text: string } }> = [];
+    for await (const update of streamChat(
+      client as never,
+      { model: "vendor/model", messages: [] },
+      context
+    )) {
+      updates.push(update as { type: string; result?: { text: string } });
+    }
+    expect(updates.at(-1)?.type).toBe("done");
+    expect(updates.at(-1)?.result?.text).toBe("");
   });
 
   it("honours an abort signal", async () => {
@@ -184,7 +206,10 @@ describe("streamChat", () => {
 
   it("surfaces a provider-side error chunk as a done update", async () => {
     const { client } = fakeClient({
-      chunks: [{ id: "c", model: "vendor/model", error: { code: 500, message: "boom" } }],
+      chunks: [
+        deltaChunk("partial"),
+        { id: "c", model: "vendor/model", error: { code: 500, message: "boom" } },
+      ],
     });
     const updates: Array<{ type: string; result?: { text: string } }> = [];
     for await (const update of streamChat(
@@ -195,7 +220,8 @@ describe("streamChat", () => {
       updates.push(update as { type: string; result?: { text: string } });
     }
     expect(updates.at(-1)?.type).toBe("done");
-    expect(updates.at(-1)?.result?.text).toBe("");
+    // Text received before the error is preserved rather than lost.
+    expect(updates.at(-1)?.result?.text).toBe("partial");
   });
 });
 

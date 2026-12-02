@@ -4,6 +4,7 @@ import { useState } from "react";
 import Image from "next/image";
 import { z } from "zod";
 import { FormInput, FormTextarea, FormSwitch, useZodForm } from "@/components/forms";
+import { FormProvider as RhfFormProvider } from "react-hook-form";
 import { Button } from "@/components/ui/button";
 import { Card, CardBody, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
@@ -124,7 +125,8 @@ export function SettingsClient({ user }: SettingsClientProps) {
           </CardHeader>
           <CardBody>
             <form onSubmit={profileForm.onSubmit} className="space-y-4">
-              <div className="flex items-center gap-4">
+              <RhfFormProvider {...profileForm}>
+                <div className="flex items-center gap-4">
                 <div className="h-20 w-20 rounded-full bg-primary/10 flex items-center justify-center">
                   {user.image ? (
                     <Image src={user.image} alt={user.name || "Avatar"} width={80} height={80} className="h-20 w-20 rounded-full" />
@@ -159,6 +161,7 @@ export function SettingsClient({ user }: SettingsClientProps) {
               <Button type="submit" disabled={profileForm.formState.isSubmitting}>
                 {profileForm.formState.isSubmitting ? "Saving..." : "Save Changes"}
               </Button>
+              </RhfFormProvider>
             </form>
           </CardBody>
         </Card>
@@ -174,24 +177,26 @@ export function SettingsClient({ user }: SettingsClientProps) {
           </CardHeader>
           <CardBody>
             <form onSubmit={passwordForm.onSubmit} className="space-y-4">
-              <FormInput
-                name="currentPassword"
-                label="Current Password"
-                inputProps={{ type: "password", placeholder: "Enter your current password" }}
-              />
-              <FormInput
-                name="newPassword"
-                label="New Password"
-                inputProps={{ type: "password", placeholder: "Enter new password (min 8 characters)" }}
-              />
-              <FormInput
-                name="confirmPassword"
-                label="Confirm New Password"
-                inputProps={{ type: "password", placeholder: "Confirm your new password" }}
-              />
-              <Button type="submit" disabled={passwordForm.formState.isSubmitting}>
-                {passwordForm.formState.isSubmitting ? "Changing..." : "Change Password"}
-              </Button>
+              <RhfFormProvider {...passwordForm}>
+                <FormInput
+                  name="currentPassword"
+                  label="Current Password"
+                  inputProps={{ type: "password", placeholder: "Enter your current password" }}
+                />
+                <FormInput
+                  name="newPassword"
+                  label="New Password"
+                  inputProps={{ type: "password", placeholder: "Enter new password (min 8 characters)" }}
+                />
+                <FormInput
+                  name="confirmPassword"
+                  label="Confirm New Password"
+                  inputProps={{ type: "password", placeholder: "Confirm your new password" }}
+                />
+                <Button type="submit" disabled={passwordForm.formState.isSubmitting}>
+                  {passwordForm.formState.isSubmitting ? "Changing..." : "Change Password"}
+                </Button>
+              </RhfFormProvider>
             </form>
           </CardBody>
         </Card>
@@ -207,26 +212,28 @@ export function SettingsClient({ user }: SettingsClientProps) {
           </CardHeader>
           <CardBody>
             <form onSubmit={notificationsForm.onSubmit} className="space-y-4">
-              <div className="space-y-3">
-                <FormSwitch
-                  name="emailNotifications"
-                  label="Email Notifications"
-                  description="Receive email notifications for important updates"
-                />
-                <FormSwitch
-                  name="marketingEmails"
-                  label="Marketing Emails"
-                  description="Receive occasional product updates and tips"
-                />
-                <FormSwitch
-                  name="securityAlerts"
-                  label="Security Alerts"
-                  description="Get notified about suspicious login attempts and security changes"
-                />
-              </div>
-              <Button type="submit" disabled={notificationsForm.formState.isSubmitting}>
-                {notificationsForm.formState.isSubmitting ? "Saving..." : "Save Preferences"}
-              </Button>
+              <RhfFormProvider {...notificationsForm}>
+                <div className="space-y-3">
+                  <FormSwitch
+                    name="emailNotifications"
+                    label="Email Notifications"
+                    description="Receive email notifications for important updates"
+                  />
+                  <FormSwitch
+                    name="marketingEmails"
+                    label="Marketing Emails"
+                    description="Receive occasional product updates and tips"
+                  />
+                  <FormSwitch
+                    name="securityAlerts"
+                    label="Security Alerts"
+                    description="Get notified about suspicious login attempts and security changes"
+                  />
+                </div>
+                <Button type="submit" disabled={notificationsForm.formState.isSubmitting}>
+                  {notificationsForm.formState.isSubmitting ? "Saving..." : "Save Preferences"}
+                </Button>
+              </RhfFormProvider>
             </form>
           </CardBody>
         </Card>

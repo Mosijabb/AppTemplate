@@ -6,6 +6,7 @@
  * stay stable as the internal structure evolves.
  */
 export { AppShell } from "./app-shell";
+export { AppLayout } from "./app-layout";
 export { Sidebar, SidebarGroup, SidebarItem, isItemActive } from "./sidebar";
 export { Header } from "./header";
 export { PageHeader } from "./page-header";

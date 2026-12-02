@@ -15,7 +15,7 @@ test.describe("Multi-step workflow", () => {
     // Fill in step 1 and go to step 2
     await page.fill('input[placeholder="John Doe"]', "Test User");
     await page.fill('input[placeholder="you@example.com"]', "test@example.com");
-    await page.getByRole("button", { name: /next/i }).click();
+    await page.locator("form button[type=submit]").click();
 
     await expect(page.getByRole("heading", { name: "Account Details" })).toBeVisible();
     await expect(page.getByText("Step 2 of 4")).toBeVisible();
@@ -23,15 +23,17 @@ test.describe("Multi-step workflow", () => {
     // Fill in step 2 and go to step 3
     await page.fill('input[placeholder="@johndoe"]', "testuser");
     await page.fill('input[placeholder="••••••••"]', "password123");
-    await page.getByRole("button", { name: /next/i }).click();
+    await page.locator("form button[type=submit]").click();
 
     await expect(page.getByRole("heading", { name: "Preferences" })).toBeVisible();
     await expect(page.getByText("Step 3 of 4")).toBeVisible();
 
-    // Check notifications and select timezone, go to step 4
-    await page.check('input[id="notifications"]');
-    await page.selectOption('select', "America/New_York");
-    await page.getByRole("button", { name: /next/i }).click();
+    // Check notifications and select a timezone, go to step 4
+    await page.getByRole("checkbox", { name: /enable notifications/i }).check();
+    // Timezone is a Radix select (combobox), not a native <select>.
+    await page.getByRole("combobox", { name: /timezone/i }).click();
+    await page.getByRole("option", { name: "Eastern Time" }).click();
+    await page.locator("form button[type=submit]").click();
 
     await expect(page.getByRole("heading", { name: "Review" })).toBeVisible();
     await expect(page.getByText("Step 4 of 4")).toBeVisible();
@@ -47,7 +49,7 @@ test.describe("Multi-step workflow", () => {
     await page.goto("/workflow");
 
     // Try to advance without filling anything
-    await page.getByRole("button", { name: /next/i }).click();
+    await page.locator("form button[type=submit]").click();
 
     // Should still be on step 1
     await expect(page.getByRole("heading", { name: "Personal Info" })).toBeVisible();
@@ -60,7 +62,7 @@ test.describe("Multi-step workflow", () => {
     // Advance to step 2
     await page.fill('input[placeholder="John Doe"]', "Test User");
     await page.fill('input[placeholder="you@example.com"]', "test@example.com");
-    await page.getByRole("button", { name: /next/i }).click();
+    await page.locator("form button[type=submit]").click();
 
     await expect(page.getByRole("heading", { name: "Account Details" })).toBeVisible();
 

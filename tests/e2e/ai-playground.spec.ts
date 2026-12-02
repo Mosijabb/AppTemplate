@@ -11,11 +11,13 @@ test.describe("AI Playground disabled state", () => {
     // Should show the configuration message, not the chat UI
     await expect(page.getByText(/openrouter not configured/i)).toBeVisible();
     await expect(page.getByText(/\.env/i)).toBeVisible();
-    await expect(page.getByText(/OPENROUTER_API_KEY/i)).toBeVisible();
+    // Multiple elements mention the key (the snippet block and the warning
+    // below); scope to any of them to avoid a strict-mode violation.
+    await expect(page.getByText(/OPENROUTER_API_KEY/i).first()).toBeVisible();
 
-    // Send button should be disabled or not present
+    // The disabled state intentionally shows no chat UI or send control.
     const sendButton = page.getByRole("button", { name: /send/i });
-    await expect(sendButton).toBeDisabled();
+    await expect(sendButton).toHaveCount(0);
   });
 
   test("navigation to playground works without AI key", async ({ page }) => {

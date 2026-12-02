@@ -1,10 +1,11 @@
 "use client";
 
-import { Controller, ControllerProps, FieldPath, FieldValues } from "react-hook-form";
+import { useController, type FieldPath, type FieldValues } from "react-hook-form";
 import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
+import { resolveFieldError } from "@/components/forms/form-field-error";
 
-interface FormSwitchProps<T extends FieldValues> extends Omit<ControllerProps<T>, "name" | "control" | "render"> {
+interface FormSwitchProps<T extends FieldValues> {
   name: FieldPath<T>;
   label: string;
   description?: string;
@@ -13,28 +14,40 @@ interface FormSwitchProps<T extends FieldValues> extends Omit<ControllerProps<T>
 }
 
 export function FormSwitch<T extends FieldValues>({ name, label, description, error, switchProps, ...props }: FormSwitchProps<T>) {
+  const { fieldState, field } = useController<T, FieldPath<T>>({ name });
+  const message = resolveFieldError(error, fieldState.error);
+  const invalid = fieldState.invalid || !!message;
+
   return (
     <div className="space-y-1.5" {...props}>
-      <Controller
-        name={name}
-        render={({ field: { onChange, onBlur, value, ref }, fieldState: { invalid } }) => (
-          <div className="flex items-center gap-3">
-            <Switch
-              id={name}
-              checked={value as boolean}
-              onCheckedChange={(checked) => onChange(checked)}
-              onBlur={() => onBlur()}
-              ref={ref}
-              aria-invalid={invalid}
-              aria-describedby={error ? `${name}-error` : description ? `${name}-description` : undefined}
-              {...switchProps}
-            />
-            <Label htmlFor={name} className="cursor-pointer">{label}</Label>
-          </div>
-        )}
-      />
-      {description && !error && <p id={`${name}-description`} className="text-sm text-muted-foreground">{description}</p>}
-      {error && <p id={`${name}-error`} className="text-sm text-danger" role="alert">{error}</p>}
+      <div className="flex items-center gap-3">
+        <Switch
+          id={name}
+          checked={field.value as boolean}
+          onCheckedChange={(checked) => field.onChange(checked)}
+          onBlur={field.onBlur}
+          aria-invalid={invalid}
+          aria-describedby={
+            message
+              ? `${name}-error`
+              : description
+                ? `${name}-description`
+                : undefined
+          }
+          {...switchProps}
+        />
+        <Label htmlFor={name} className="cursor-pointer">{label}</Label>
+      </div>
+      {description && !message && (
+        <p id={`${name}-description`} className="text-sm text-muted-foreground">
+          {description}
+        </p>
+      )}
+      {message && (
+        <p id={`${name}-error`} className="text-sm text-danger" role="alert">
+          {message}
+        </p>
+      )}
     </div>
   );
 }

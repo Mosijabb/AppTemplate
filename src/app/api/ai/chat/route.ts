@@ -4,12 +4,12 @@ import {
 import {
   resolveModel,
   resolveOpenRouterConfig,
-  type OpenRouterMessage,
+  type OpenRouterChatRequest,
 } from "@/lib/openrouter/config";
 import { completeChat, streamChat, type ServiceContext } from "@/lib/openrouter/service";
 import { fromCaughtError } from "@/lib/openrouter/errors";
 import { fail, handleRouteError, ok } from "@/lib/api/response";
-import { appErrors } from "@/lib/errors/app-error";
+import { AppError, appErrors } from "@/lib/errors/app-error";
 import { ERROR_CODES } from "@/lib/errors/error-codes";
 import { getProductionRateLimiter } from "@/lib/ai/rate-limit/config";
 import type { RateLimitSubject } from "@/lib/ai/rate-limit/types";
@@ -124,7 +124,6 @@ export async function POST(req: Request): Promise<Response> {
     }
 
     const model = resolveModel(requestedModel, orConfig);
-    const clampedMaxTokens = orConfig.limits.maxTokens;
 
     // Validate message length against server-side limit.
     if (messages.some((m) => m.content.length > orConfig.limits.maxMessageLength)) {
@@ -140,7 +139,7 @@ export async function POST(req: Request): Promise<Response> {
       model,
       messages,
       ...(temperature !== undefined ? { temperature } : {}),
-      maxCompletionTokens: clampedMaxTokens,
+      maxTokens: orConfig.limits.maxTokens,
     };
 
     const serviceContext: { limits: typeof orConfig.limits; requestId: string } = {
@@ -149,17 +148,13 @@ export async function POST(req: Request): Promise<Response> {
     };
 
     if (stream) {
-      return streamResponse(providerRequest, serviceContext, requestId);
+      return streamResponse(providerRequest, serviceContext, requestId, req);
     }
 
-    const complete = await completeChat(
-      getOpenRouterClient(),
-      { ...providerRequest, maxTokens: clampedMaxTokens },
-      serviceContext
-    );
+    const complete = await completeChat(getOpenRouterClient(), providerRequest, serviceContext);
     return ok(complete, { headers: { "X-Request-Id": requestId } });
   } catch (error) {
-    if (error instanceof appErrors.constructor) {
+    if (error instanceof AppError) {
       return fail(error, { headers: { "X-Request-Id": requestId } });
     }
     return handleRouteError(error, { route: "/api/ai/chat", requestId });
@@ -266,41 +261,28 @@ async function resolveSubject(req: Request): Promise<RateLimitSubject> {
 }
 
 async function streamResponse(
-  providerRequest: Record<string, unknown>,
+  providerRequest: OpenRouterChatRequest,
   context: ServiceContext,
-  requestId: string
+  requestId: string,
+  req: Request
 ): Promise<Response> {
   const encoder = new TextEncoder();
 
-  // `streamChat` returns a generator; we wrap it so each delta becomes an SSE frame.
-  const temperature =
-    typeof providerRequest["temperature"] === "number"
-      ? (providerRequest["temperature"] as number)
-      : undefined;
-  const maxTokens =
-    typeof providerRequest["maxCompletionTokens"] === "number"
-      ? (providerRequest["maxCompletionTokens"] as number)
-      : context.limits.maxTokens;
-
-  const upstream = streamChat(
-    getOpenRouterClient(),
-    {
-      model: String(providerRequest["model"]),
-      messages: providerRequest["messages"] as OpenRouterMessage[],
-      ...(temperature !== undefined ? { temperature } : {}),
-      maxTokens,
-    },
-    context
-  );
+  const upstream = streamChat(getOpenRouterClient(), providerRequest, context, {
+    signal: req.signal,
+  });
 
   const stream = new ReadableStream<Uint8Array>({
     async start(controller) {
       try {
         for await (const update of upstream) {
+          if (req.signal.aborted) {
+            break;
+          }
           controller.enqueue(encoder.encode(`data: ${JSON.stringify(update)}\n\n`));
         }
       } catch (error) {
-        const normalized = fromCaughtError(error, false);
+        const normalized = fromCaughtError(error, req.signal.aborted);
         controller.enqueue(
           encoder.encode(`data: ${JSON.stringify({ type: "error", message: normalized.message })}\n\n`)
         );
@@ -309,8 +291,9 @@ async function streamResponse(
       }
     },
     cancel() {
-      // The client went away. The SDK releases the upstream connection when the
-      // generator is abandoned; nothing further is sent.
+      // The client went away. `req.signal` is already aborted by the platform in
+      // that case, so the generator upstream unwinds and closes the upstream fetch.
+      req.signal.throwIfAborted?.();
     },
   });
 

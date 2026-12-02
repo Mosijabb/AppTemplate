@@ -1,8 +1,9 @@
 "use client";
 
-import * as React from "react";
 import { useTheme } from "next-themes";
 import { Monitor, Moon, Sun } from "lucide-react";
+
+import { useHydrated } from "@/hooks/useHydrated";
 
 import {
   DropdownMenu,
@@ -38,10 +39,10 @@ const OPTIONS: Array<{
  */
 export function ThemeToggle({ className }: { className?: string }) {
   const { setTheme, theme } = useTheme();
-
-  // Render a neutral icon until the client knows the theme, avoiding both a
-  // hydration mismatch and an extra state update + effect.
-  const mounted = Boolean(theme);
+  // Until the client has hydrated, render a stable, hydration-safe placeholder.
+  // `next-themes` reads localStorage/OS preference on the client, so the server
+  // and first client render must agree; both fall back to "system" here.
+  const mounted = useHydrated();
   const current = mounted ? (theme ?? "system") : "system";
   const currentOption = OPTIONS.some((o) => o.value === current)
     ? current

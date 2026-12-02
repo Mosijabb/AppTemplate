@@ -1,4 +1,5 @@
 import { DashboardClient } from "@/features/dashboard/DashboardClient";
+import { AppLayout } from "@/components/layout";
 
 export const metadata = { title: "Dashboard" };
 
@@ -19,5 +20,9 @@ export default function DashboardRoute() {
 
   const stats = { chats: 3, messages: 12 };
 
-  return <DashboardClient user={user} stats={stats} />;
+  return (
+    <AppLayout>
+      <DashboardClient user={user} stats={stats} />
+    </AppLayout>
+  );
 }

@@ -33,23 +33,27 @@
 | Component | Props | Notes |
 | --- | --- | --- |
 | `AppShell` | `children`, `groups`, `header`, `className` | Responsive sidebar + header, mobile drawer |
+| `AppLayout` | `children`, `className` | Client wrapper that renders `AppShell` with the shared nav tree + theme toggle |
 | `Sidebar` | `groups`, `currentPath`, `onNavigate`, `collapsed`, `className` | Configuration-driven navigation |
 | `Header` | `title`, `breadcrumbs`, `actions`, `className` | Page header bar |
 | `PageHeader` | `title`, `description`, `breadcrumbs`, `actions`, `metadata`, `className` | Canonical page heading |
 | `Section` | `title`, `description`, `actions`, `toolbar`, `children`, `className` | Semantic content section |
 | `SectionToolbar` | `children`, native div props | Right-aligned controls |
 
+`appNavGroups` (in `src/features/layout.ts`) is the single source of truth for
+the application navigation tree, shared by every page wrapped in `AppLayout`.
+
 ## `components/forms/`
 
 | Component | Props | Notes |
 | --- | --- | --- |
-| `FormInput` | `name`, `label`, `description`, `error`, `inputProps` | RHF Controller + Input |
-| `FormTextarea` | `name`, `label`, `description`, `error`, `textareaProps` | RHF Controller + Textarea |
-| `FormSelect` | `name`, `label`, `options`, `description`, `error`, `placeholder`, `selectProps` | RHF Controller + Select |
-| `FormCheckbox` | `name`, `label`, `description`, `error`, `checkboxProps` | RHF Controller + Checkbox |
-| `FormSwitch` | `name`, `label`, `description`, `error`, `switchProps` | RHF Controller + Switch |
-| `FormProvider` | `config`, `children` | RHF + Zod resolver wrapper |
-| `useZodForm` | `schema`, `defaultValues`, `onSubmit` | Typed form hook |
+| `FormInput` | `name`, `label`, `description`, `error`, `inputProps` | RHF Controller + Input. Renders RHF/Zod validation errors automatically; `error` overrides them |
+| `FormTextarea` | `name`, `label`, `description`, `error`, `textareaProps` | RHF Controller + Textarea. Same automatic error rendering |
+| `FormSelect` | `name`, `label`, `options`, `description`, `error`, `placeholder`, `selectProps` | RHF Controller + Select. Same automatic error rendering |
+| `FormCheckbox` | `name`, `label`, `description`, `error`, `checkboxProps` | RHF Controller + Checkbox. Same automatic error rendering |
+| `FormSwitch` | `name`, `label`, `description`, `error`, `switchProps` | RHF Controller + Switch. Same automatic error rendering |
+| `FormProvider` | `config`, `children` | RHF + Zod resolver wrapper (required context for `FormInput` etc.) |
+| `useZodForm` | `schema`, `defaultValues`, `onSubmit` | Typed form hook. Wrap its fields in RHF's `FormProvider` (or use `FormProvider`) so `Controller`-based fields get context |
 | `useFormReset` | `defaultValues`, `onReset` | Form reset helper |
 
 ## `components/feedback/`

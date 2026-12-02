@@ -220,15 +220,15 @@ export function PlaygroundClient() {
 
   if (statusLoading) {
     return (
-      <div className="h-screen bg-background flex items-center justify-center">
+      <main className="h-screen bg-background flex items-center justify-center">
         <Spinner label="Checking AI configuration..." />
-      </div>
+      </main>
     );
   }
 
   if (!configured) {
     return (
-      <div className="h-screen bg-background flex items-center justify-center">
+      <main className="h-screen bg-background flex items-center justify-center">
         <div className="max-w-md px-6 text-center">
           <div className="flex size-16 items-center justify-center rounded-full bg-warning/10 text-warning mx-auto mb-6">
             <span className="text-2xl">⚠️</span>
@@ -252,7 +252,7 @@ RATE_LIMIT_PERSISTENT=true
             remain server-side only.
           </p>
         </div>
-      </div>
+      </main>
     );
   }
 

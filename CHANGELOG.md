@@ -1,5 +1,51 @@
 # Changelog
 
+## [Unreleased] — audit & fixes
+
+### Fixed
+- **Streaming dropped every delta.** `streamChat` yielded deltas but the terminal
+  `done` frame carried `text: ""`, so clients (and the playground) received an
+  empty final message. Deltas are now accumulated and the final text is returned;
+  partial text received before a mid-stream provider error is preserved too.
+- **The chat route built a malformed provider request** (`maxCompletionTokens` in
+  one branch, `maxTokens` in the other, via loose `Record` casting). It now passes
+  a typed `OpenRouterChatRequest` consistently and aborts the upstream stream when
+  the client disconnects.
+- **Form validation errors never rendered.** `FormInput`/`FormTextarea`/
+  `FormSelect`/`FormCheckbox`/`FormSwitch` read RHF's `invalid` but never the
+  error message, so submit failures were invisible (only `aria-invalid`). They
+  now render the RHF/Zod message; `error` still overrides it.
+- **`useZodForm` double-wrapped the submit handler**, producing
+  `e?.preventDefault is not a function` when the form was submitted. It now builds
+  `handleSubmit` once and exposes it directly.
+- **The workflow demo used uncontrolled inputs never registered with RHF**, so
+  validation could not run and the step never advanced. It now uses the form
+  components; the step schemas match the field names.
+- **`/settings` crashed with a 500** (`Cannot read properties of null
+  (_names)`) because its `useZodForm` forms did not provide RHF context to the
+  `Form*` components. Each form is now wrapped in RHF's `FormProvider`.
+- **`/dashboard` and `/settings` rendered outside the app shell** (no sidebar or
+  navigation). They now render inside `AppLayout`, which also adds the shared
+  navigation tree (`appNavGroups`).
+- **Theme toggle caused a hydration mismatch** (its label changed between the
+  server and first client render). It now renders a stable placeholder until
+  hydrated via `useHydrated` (`useSyncExternalStore`, no cascading render).
+- **The playground disabled/loading states had no `<main>` landmark**, breaking
+  the "works without a key" smoke assertion and main-landmark a11y.
+
+### Added
+- `AppLayout` and `appNavGroups` for the authenticated area.
+- `useHydrated` hook and `form-field-error` shared error resolver.
+- `form-field-error` + `useHydrated` exports; new unit tests for the streaming
+  contract, form validation/submit, and theme hydration.
+- The multi-step workflow now uses the real form components and reflects
+  validation errors inline.
+
+### Changed
+- E2E selectors are scoped (drawer, form submit) and the playground disabled
+  test reflects the current no-chat-UI UX; a jsdom `ResizeObserver` stub was
+  added so Radix Select/menu component tests run in jsdom.
+
 ## [1.0.0] — 2026-12-02
 
 ### Added

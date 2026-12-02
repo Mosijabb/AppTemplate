@@ -34,7 +34,7 @@ const notificationsSchema = z.object({
 });
 
 interface SettingsClientProps {
-  user: { name: string | null; email: string; image: string | null; emailVerified: Date | null; createdAt: Date };
+  user: { name: string | null; email: string; image: string | null; emailVerified: string | Date | null; createdAt: string | Date };
 }
 
 const tabs = [

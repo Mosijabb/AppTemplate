@@ -14,7 +14,7 @@ export default function DashboardRoute() {
     name: "Demo User",
     email: "demo@example.com",
     image: null,
-    createdAt: new Date("2024-01-15"),
+    createdAt: "2024-01-15",
   };
 
   const stats = { chats: 3, messages: 12 };

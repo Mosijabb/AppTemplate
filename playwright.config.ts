@@ -10,7 +10,7 @@ import { defineConfig, devices } from "@playwright/test";
  * The suite only covers pages reachable without an AI key; the AI Playground
  * has its own disabled-state check (see tests/e2e/ai-playground.spec.ts).
  */
-const PORT = Number(process.env.E2E_PORT ?? 3100);
+const PORT = Number(process.env.E2E_PORT ?? 3000);
 const BASE_URL = process.env.E2E_BASE_URL ?? `http://localhost:${PORT}`;
 
 export default defineConfig({

@@ -8,7 +8,7 @@ import { Users, MessageSquare, Bot, Settings, Plus, BarChart3 } from "lucide-rea
 import Link from "next/link";
 
 interface DashboardClientProps {
-  user: { name: string | null; email: string; image: string | null; createdAt: Date };
+  user: { name: string | null; email: string; image: string | null; createdAt: string | Date };
   stats: { chats: number; messages: number };
 }
 

@@ -15,8 +15,8 @@ export default function SettingsRoute() {
     name: "Demo User",
     email: "demo@example.com",
     image: null,
-    emailVerified: new Date("2024-01-15"),
-    createdAt: new Date("2024-01-15"),
+    emailVerified: "2024-01-15",
+    createdAt: "2024-01-15",
   };
 
   return <SettingsClient user={user} />;

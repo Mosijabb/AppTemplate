@@ -9,7 +9,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
 import { toast } from "@/lib/feedback/toast";
-import { ChevronLeft, ChevronRight, Plus, Trash2, Edit2, Send, Bot } from "lucide-react";
+import { ChevronLeft, ChevronRight, Plus, Trash2, Edit2, Send, Bot, Download } from "lucide-react";
 
 interface Chat {
   id: string;
@@ -110,6 +110,9 @@ export function PlaygroundClient({ initialChats, userId: _userId }: { initialCha
   const [input, setInput] = useState("");
   const [streaming, setStreaming] = useState(false);
   const [model, setModel] = useState("openrouter/auto");
+  const [temperature, setTemperature] = useState(0.7);
+  const [maxTokens, setMaxTokens] = useState(512);
+  const [systemPrompt, setSystemPrompt] = useState("");
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [editingTitle, setEditingTitle] = useState<string | null>(null);
   const [editTitleValue, setEditTitleValue] = useState("");
@@ -117,6 +120,25 @@ export function PlaygroundClient({ initialChats, userId: _userId }: { initialCha
 
   function scrollToBottom() {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+  }
+
+  function handleExport() {
+    const data = {
+      title: chats.find((c) => c.id === currentChatId)?.title || "New Chat",
+      model,
+      temperature,
+      maxTokens,
+      systemPrompt,
+      messages,
+      exportedAt: new Date().toISOString(),
+    };
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `chat-${Date.now()}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
   }
 
   useEffect(() => {
@@ -221,7 +243,11 @@ export function PlaygroundClient({ initialChats, userId: _userId }: { initialCha
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           model,
-          messages: [{ role: "user", content: userContent }],
+          messages: systemPrompt
+            ? [{ role: "system", content: systemPrompt }, { role: "user", content: userContent }]
+            : [{ role: "user", content: userContent }],
+          temperature,
+          maxTokens: Number(maxTokens),
           stream: true,
         }),
       });
@@ -362,6 +388,38 @@ export function PlaygroundClient({ initialChats, userId: _userId }: { initialCha
                 </select>
                 <ThemeToggle />
               </div>
+
+              <div className="mt-2 space-y-4">
+                <div>
+                  <label className="block text-xs font-medium mb-1">Temperature</label>
+                  <Input
+                    value={temperature}
+                    onChange={(e) => setTemperature(parseFloat(e.target.value) || 0.7)}
+                    placeholder="0.7"
+                    className="w-full"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium mb-1">Max Tokens</label>
+                  <Input
+                    type="number"
+                    value={maxTokens}
+                    onChange={(e) => setMaxTokens(Math.max(1, Math.min(4096, Number(e.target.value) || 512)))}
+                    placeholder="512"
+                    className="w-full"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium mb-1">System Prompt</label>
+                  <Textarea
+                    value={systemPrompt}
+                    onChange={(e) => setSystemPrompt(e.target.value)}
+                    placeholder="Optional system instruction..."
+                    rows={3}
+                    className="w-full"
+                  />
+                </div>
+              </div>
             </div>
           </div>
         </header>
@@ -407,6 +465,9 @@ export function PlaygroundClient({ initialChats, userId: _userId }: { initialCha
                   className="flex-1 min-h-[60px] max-h-[200px] resize-none"
                   rows={1}
                 />
+                <Button type="button" variant="outline" onClick={handleExport} disabled={messages.length === 0} className="self-end mb-1">
+                  <Download className="h-4 w-4" />
+                </Button>
                 <Button type="submit" disabled={streaming || !input.trim() || !currentChatId} className="self-end mb-1">
                   {streaming ? <Spinner className="h-4 w-4" /> : <Send className="h-4 w-4" />}
                 </Button>

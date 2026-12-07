@@ -4,7 +4,7 @@ import { defineConfig, devices } from "@playwright/test";
  * Playwright configuration.
  *
  * In CI a production preview is served and pointed at by Playwright. Locally
- * it starts `next dev` on `E2E_PORT` (default 3100). Set `E2E_BASE_URL` to run
+ * it starts `next dev` on `E2E_PORT` (default 3000). Set `E2E_BASE_URL` to run
  * the suite against an already-running instance.
  *
  * The suite only covers pages reachable without an AI key; the AI Playground

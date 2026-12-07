@@ -40,8 +40,8 @@ jobs:
           # disabled by default and are never exercised during `next build`.
           AI_API_ENABLED: "false"
           OPENROUTER_API_KEY: ""
-          OPENROUTER_DEFAULT_MODEL: openrouter/auto
-          OPENROUTER_ALLOWED_MODELS: openrouter/auto
+          OPENROUTER_DEFAULT_MODEL: openrouter/free
+          OPENROUTER_ALLOWED_MODELS: openrouter/free
 
   e2e:
     name: E2E (Playwright)
@@ -66,8 +66,8 @@ jobs:
         env:
           AI_API_ENABLED: "false"
           OPENROUTER_API_KEY: ""
-          OPENROUTER_DEFAULT_MODEL: openrouter/auto
-          OPENROUTER_ALLOWED_MODELS: openrouter/auto
+          OPENROUTER_DEFAULT_MODEL: openrouter/free
+          OPENROUTER_ALLOWED_MODELS: openrouter/free
 
       - name: Run E2E against the production build
         run: npx playwright test
@@ -75,8 +75,8 @@ jobs:
           CI: "true"
           AI_API_ENABLED: "false"
           OPENROUTER_API_KEY: ""
-          OPENROUTER_DEFAULT_MODEL: openrouter/auto
-          OPENROUTER_ALLOWED_MODELS: openrouter/auto
+          OPENROUTER_DEFAULT_MODEL: openrouter/free
+          OPENROUTER_ALLOWED_MODELS: openrouter/free
 
       - name: Upload Playwright traces on failure
         if: failure()

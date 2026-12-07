@@ -1,4 +1,4 @@
-import { z } from "zod";
+import { z } from "@/lib/validation/zod";
 
 /**
  * A domain feature: classify a piece of text as a support topic and sentiment.

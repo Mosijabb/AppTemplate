@@ -1,8 +1,10 @@
 /**
  * Extension-point contracts.
  *
- * The approved stack for this template does NOT include a database or
- * authentication (see ARCHITECTURE.md §7). These interfaces exist so that a fork
+ * The approved stack for this template does NOT include a database or a
+ * full identity provider (see ARCHITECTURE.md). A small reference `Auth`
+ * implementation (shared password → signed session cookie) lives in
+ * `src/lib/auth/`; swap it in `src/lib/auth/index.ts`. These interfaces exist so that a fork
  * can add its own persistence or auth layer without editing the shared core:
  *
  *   - Define an implementation against one of these interfaces.
@@ -18,8 +20,13 @@
 // Persistence
 // ---------------------------------------------------------------------------
 
-/** A minimal, provider-agnostic record shape. */
-export interface Record {
+/**
+ * A minimal, provider-agnostic record shape.
+ *
+ * (Named `EntityRecord`, not `Record`: an exported `Record` shadowed the
+ * global `Record<K, V>` utility type in any module that imported it.)
+ */
+export interface EntityRecord {
   id: string;
   createdAt: string;
   updatedAt: string;
@@ -34,7 +41,7 @@ export interface Record {
  *
  * Implementations must be safe for concurrent use and should not over-fetch.
  */
-export interface Repository<T extends Record, CreateInput = Omit<T, "id" | "createdAt" | "updatedAt">> {
+export interface Repository<T extends EntityRecord, CreateInput = Omit<T, "id" | "createdAt" | "updatedAt">> {
   findById(id: string): Promise<T | null>;
   list(options?: { limit?: number; cursor?: string }): Promise<{ items: T[]; nextCursor?: string }>;
   create(input: CreateInput): Promise<T>;
@@ -45,7 +52,7 @@ export interface Repository<T extends Record, CreateInput = Omit<T, "id" | "crea
 /** A factory that returns a repository for a given entity name. */
 export interface Database {
   /** Returns (and lazily creates) a repository for `entity`. */
-  repository<T extends Record>(entity: string): Repository<T>;
+  repository<T extends EntityRecord>(entity: string): Repository<T>;
 }
 
 // ---------------------------------------------------------------------------

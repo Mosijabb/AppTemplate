@@ -25,13 +25,14 @@ export type OpenRouterModelId = string & { readonly __brand: "OpenRouterModelId"
  * from config and validates it against the allowlist.
  */
 /**
- * Well-known router IDs used when config is absent. Branded by a helper so the
- * compiler enforces that these look like `vendor/model` IDs.
+ * The allowlist used when `OPENROUTER_ALLOWED_MODELS` is unset.
+ *
+ * Only `openrouter/free` (routes to free-tier models). `openrouter/auto` used
+ * to be included, but it can route to any paid model, so an operator who
+ * forgot to configure an allowlist silently exposed the whole paid catalogue.
+ * `auto` (or any paid model) is now only available when explicitly listed.
  */
-export const DEFAULT_MODEL_FALLBACK = toModelIdList([
-  "openrouter/auto",
-  "openrouter/free",
-]);
+export const DEFAULT_MODEL_FALLBACK = toModelIdList(["openrouter/free"]);
 
 /**
  * The full allowlist: default first, so the first entry is a sane fallback.
@@ -49,12 +50,16 @@ export function resolveAllowedModels(
     .map((entry) => entry.trim())
     .filter((entry) => entry.length > 0);
 
+  // An explicit allowlist is authoritative: it is never widened with the
+  // fallback IDs. (It used to be, which silently allowed `openrouter/auto` —
+  // a router that can pick any paid model — on every deployment.) The
+  // fallback applies only when the operator configured nothing.
+  const source = fromEnv.length > 0 ? fromEnv : fallback;
   // De-duplicate while preserving order.
-  const unique = Array.from(new Set([...(fromEnv ?? []), ...fallback]));
+  const unique = Array.from(new Set(source));
   return unique.length > 0 ? unique : [...DEFAULT_MODEL_FALLBACK];
 }
 
-/** Pure predicate: is `model` inside the allowlist? */
 /** Brand an untrusted string as an OpenRouter model ID. */
 export function toModelId(value: string): OpenRouterModelId {
   return value as OpenRouterModelId;

@@ -25,7 +25,9 @@ interface Counter {
  *   each other's hits, so the limit is not enforced.
  *
  * Because of this, the AI routes refuse to enable themselves in production
- * unless a persistent `RateLimiter` is injected. See `rate-limit-config.ts`.
+ * unless a shared store is configured (see `provider.ts`) or the operator
+ * asserts a single long-running process (`RATE_LIMIT_PERSISTENT=true`).
+ * See `config.ts`.
  *
  * @internal
  */
@@ -40,7 +42,7 @@ export class InMemoryRateLimiter implements RateLimiter {
   async hit(subject: RateLimitSubject, policy: RateLimitPolicy): Promise<RateLimitResult> {
     this.sweepExpired();
 
-    const key = this.key(subject);
+    const key = this.key(subject, policy);
     const now = this.clock();
     let entry = this.counters.get(key);
 
@@ -60,8 +62,8 @@ export class InMemoryRateLimiter implements RateLimiter {
     return { allowed, used, remaining, resetAt, limited: !allowed };
   }
 
-  async reset(subject: RateLimitSubject): Promise<void> {
-    this.counters.delete(this.key(subject));
+  async reset(subject: RateLimitSubject, policy?: Pick<RateLimitPolicy, "bucket">): Promise<void> {
+    this.counters.delete(this.key(subject, policy ?? {}));
   }
 
   async resetAll(): Promise<void> {
@@ -73,8 +75,8 @@ export class InMemoryRateLimiter implements RateLimiter {
     return this.counters.size;
   }
 
-  private key(subject: RateLimitSubject): string {
-    return `${subject.type}:${subject.value}`;
+  private key(subject: RateLimitSubject, policy: Pick<RateLimitPolicy, "bucket">): string {
+    return `${policy.bucket ?? "default"}:${subject.type}:${subject.value}`;
   }
 
   private ensureCapacity(key: string): void {

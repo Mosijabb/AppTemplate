@@ -1,4 +1,4 @@
-"use client";
+import Link from "next/link";
 
 import { cn } from "@/lib/utils";
 import type { HeaderProps } from "@/types/layout";
@@ -30,12 +30,12 @@ export function Header({
               {breadcrumbs.map((crumb, index) => (
                 <li key={crumb.href} className="flex items-center gap-1.5">
                   {index > 0 ? <span aria-hidden>/</span> : null}
-                  <a
+                  <Link
                     href={crumb.href}
                     className="rounded-sm transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
                   >
                     {crumb.label}
-                  </a>
+                  </Link>
                 </li>
               ))}
             </ol>

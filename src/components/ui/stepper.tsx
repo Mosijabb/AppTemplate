@@ -1,21 +1,21 @@
-"use client";
-
-import { ChevronRight } from "lucide-react";
+import { Check, ChevronRight } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 interface StepperStepProps {
   index: number;
   label: string;
   status: "pending" | "active" | "completed";
+  isLast: boolean;
 }
 
-function StepperStep({ index, label, status }: StepperStepProps) {
+function StepperStep({ index, label, status, isLast }: StepperStepProps) {
   const isActive = status === "active";
   const isCompleted = status === "completed";
 
   return (
-    <div className="flex items-center gap-2">
+    <li className="flex shrink-0 items-center gap-2" aria-current={isActive ? "step" : undefined}>
       <span
+        aria-hidden
         className={cn(
           "flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-medium border transition-colors",
           isCompleted
@@ -24,13 +24,8 @@ function StepperStep({ index, label, status }: StepperStepProps) {
               ? "bg-primary border-primary text-primary-foreground"
               : "border-border text-muted-foreground"
         )}
-        aria-current={isActive ? "step" : undefined}
       >
-        {isCompleted ? (
-          <span className="size-3.5">✓</span>
-        ) : (
-          index + 1
-        )}
+        {isCompleted ? <Check className="size-3.5" strokeWidth={3} /> : index + 1}
       </span>
       <span
         className={cn(
@@ -39,8 +34,9 @@ function StepperStep({ index, label, status }: StepperStepProps) {
         )}
       >
         {label}
+        {isCompleted ? <span className="sr-only"> (completed)</span> : null}
       </span>
-      {index < 3 && (
+      {!isLast && (
         <ChevronRight
           className={cn(
             "size-3.5 shrink-0 transition-colors",
@@ -49,7 +45,7 @@ function StepperStep({ index, label, status }: StepperStepProps) {
           aria-hidden
         />
       )}
-    </div>
+    </li>
   );
 }
 
@@ -62,17 +58,22 @@ interface StepperProps {
 
 export function Stepper({ steps, activeStep, completedSteps, className }: StepperProps) {
   return (
-    <div
-      className={cn("flex items-center gap-4 overflow-x-auto pb-2", className)}
-      role="navigation"
+    // Wraps instead of scrolling horizontally: a scrollable region of
+    // non-focusable items cannot be scrolled from the keyboard (axe
+    // `scrollable-region-focusable`, WCAG 2.1.1), and wrapping keeps every
+    // step visible on narrow screens without an extra tab stop.
+    <ol
+      className={cn("flex flex-wrap items-center gap-x-4 gap-y-2 pb-2", className)}
       aria-label="Workflow progress"
     >
       {steps.map((step, index) => {
+        // The active step wins over "completed" so revisiting an earlier step
+        // still shows where the user currently is.
         const status =
-          completedSteps.includes(index)
-            ? "completed"
-            : index === activeStep
-              ? "active"
+          index === activeStep
+            ? "active"
+            : completedSteps.includes(index)
+              ? "completed"
               : "pending";
         return (
           <StepperStep
@@ -80,10 +81,11 @@ export function Stepper({ steps, activeStep, completedSteps, className }: Steppe
             index={index}
             label={step.label}
             status={status}
+            isLast={index === steps.length - 1}
           />
         );
       })}
-    </div>
+    </ol>
   );
 }
 

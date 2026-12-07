@@ -19,6 +19,31 @@ const eslintConfig = defineConfig([
       ],
     },
   },
+  {
+    // Zod must be configured (jitless, no `new Function` probe) before any
+    // schema exists, or the strict CSP reports an eval violation. See
+    // src/lib/validation/zod.ts.
+    files: ["src/**/*.ts", "src/**/*.tsx"],
+    ignores: ["src/lib/validation/zod.ts"],
+    rules: {
+      "@typescript-eslint/no-restricted-imports": [
+        "error",
+        {
+          paths: [
+            {
+              name: "zod",
+              message: 'Import { z } from "@/lib/validation/zod" (CSP-safe, jitless Zod).',
+              allowTypeImports: true,
+            },
+            {
+              name: "zod/mini",
+              message: 'Import { z } from "@/lib/validation/zod" (CSP-safe, jitless Zod).',
+            },
+          ],
+        },
+      ],
+    },
+  },
   globalIgnores([
     ".next/**",
     "out/**",

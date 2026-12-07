@@ -18,3 +18,10 @@ describe("cn", () => {
     expect(cn("p-4", "p-8")).toBe("p-8");
   });
 });
+describe("CSP-safe Zod entry point", () => {
+  it("runs Zod jitless so no `new Function` probe trips the strict CSP", async () => {
+    const { z } = await import("@/lib/validation/zod");
+    expect(z.config().jitless).toBe(true);
+    expect(z.object({ a: z.string() }).parse({ a: "ok" })).toEqual({ a: "ok" });
+  });
+});

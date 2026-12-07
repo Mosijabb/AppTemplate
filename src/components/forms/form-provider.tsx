@@ -2,7 +2,7 @@
 
 import { useForm, FormProvider as RHFFormProvider } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { z } from "zod";
+import { z } from "@/lib/validation/zod";
 import { type FormEvent, type ReactNode } from "react";
 
 // The generic `any` defaults here are intentional: RHF v7 / Zod 4 do not expose a

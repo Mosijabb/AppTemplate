@@ -12,6 +12,14 @@ vi.mock("@/lib/ai/rate-limit/config", () => ({
   getProductionRateLimiter: () => ({
     hit: vi.fn().mockResolvedValue({ allowed: true, used: 1, remaining: 9, resetAt: Date.now() + 60_000, limited: false }),
   }),
+  // The shared `enforceRateLimit` helper reads the policy from this module too.
+  resolveRateLimitConfig: () => ({
+    policy: { limit: 10, windowMs: 60_000 },
+    prefix: "ai",
+    persistent: true,
+    enabled: true,
+    reason: "ok",
+  }),
 }));
 
 import { POST } from "@/app/api/ai/classify/route";
@@ -63,7 +71,7 @@ describe("POST /api/ai/classify", () => {
   it("returns the validated structured object on success", async () => {
     sendMock.mockResolvedValueOnce({
       model: "vendor/model",
-      choices: [{ delta: { content: '{"topic":"billing","sentiment":"negative","summary":"Charged twice"}' } }],
+      choices: [{ message: { role: "assistant", content: '{"topic":"billing","sentiment":"negative","summary":"Charged twice"}' } }],
       usage: { promptTokens: 5, completionTokens: 4, totalTokens: 9 },
       id: "gen-1",
     });
@@ -80,18 +88,47 @@ describe("POST /api/ai/classify", () => {
     expect(res.headers.get("x-request-id")).toMatch(/[0-9a-f-]{36}/);
   });
 
-  it("returns 400 when the provider output violates the schema", async () => {
+  // Was "returns 400": a provider response that violates the schema is a bad
+  // *upstream* response, not invalid client input. 400 told the caller to fix
+  // a request that was fine; 502 says "the AI service misbehaved, retry".
+  it("returns 502 when the provider output violates the schema", async () => {
     sendMock.mockResolvedValueOnce({
       model: "vendor/model",
-      choices: [{ delta: { content: '{"topic":"nope","sentiment":"weird"}' } }],
+      choices: [{ message: { role: "assistant", content: '{"topic":"nope","sentiment":"weird"}' } }],
       usage: null,
       id: "gen-2",
     });
 
     const res = await POST(request({ text: "hello there" }));
-    expect(res.status).toBe(400);
+    expect(res.status).toBe(502);
     const payload = await res.json();
     expect(payload.success).toBe(false);
+    expect(payload.error.code).toBe("UPSTREAM_ERROR");
+  });
+
+  it("returns 415 when the content type is not JSON", async () => {
+    const res = await POST(
+      new Request("http://localhost/api/ai/classify", {
+        method: "POST",
+        headers: { "content-type": "text/plain" },
+        body: JSON.stringify({ text: "hello" }),
+      })
+    );
+    expect(res.status).toBe(415);
+    expect(sendMock).not.toHaveBeenCalled();
+  });
+
+  it("returns 413 when the body exceeds the byte cap", async () => {
+    const res = await POST(request({ text: "x".repeat(20 * 1024) }));
+    expect(res.status).toBe(413);
+    expect(sendMock).not.toHaveBeenCalled();
+  });
+
+  it("returns 400 when text exceeds MAX_CHAT_MESSAGE_LENGTH", async () => {
+    process.env = { ...process.env, MAX_CHAT_MESSAGE_LENGTH: "10" } as NodeJS.ProcessEnv;
+    const res = await POST(request({ text: "this text is longer than ten characters" }));
+    expect(res.status).toBe(400);
+    expect(sendMock).not.toHaveBeenCalled();
   });
 
   it("does not leak provider error text on failure", async () => {

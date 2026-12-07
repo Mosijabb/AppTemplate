@@ -5,10 +5,14 @@ import {
   resolveOpenRouterConfig,
 } from "@/lib/openrouter";
 import { fromCaughtError } from "@/lib/openrouter/errors";
+import { z } from "@/lib/validation/zod";
+
+import { readJsonBody, requireJsonContentType } from "@/lib/api/request";
 import { fail, ok, handleRouteError } from "@/lib/api/response";
 import { logger } from "@/lib/logger";
 import { classifyPrompt, classifyResponseSchema, classifySchema } from "@/features/structured/classify";
-import { getProductionRateLimiter } from "@/lib/ai/rate-limit/config";
+import { requireAiAccess } from "@/lib/ai/access";
+import { enforceRateLimit } from "@/lib/ai/rate-limit/enforce";
 import { appErrors } from "@/lib/errors/app-error";
 
 /**
@@ -19,44 +23,50 @@ import { appErrors } from "@/lib/errors/app-error";
  * shared service in `src/lib/openrouter` owns model allowlisting, limits and
  * error normalization.
  *
- * Request body: `{ text: string }`
+ * Request body: `{ text: string }` (JSON, ≤16 KiB, text ≤ MAX_CHAT_MESSAGE_LENGTH)
  * Response: `{ success: true, data: { topic, sentiment, summary } }`
  */
 export const runtime = "nodejs";
 
-const POLICY = { limit: 10, windowMs: 60_000 };
+const MAX_BODY_BYTES = 16 * 1024;
 
-function clientIp(req: Request): string {
-  return req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
-}
+const classifyBodySchema = z.object({
+  text: z.string().trim().min(1, "Required"),
+});
 
 export async function POST(req: Request): Promise<Response> {
   const requestId = crypto.randomUUID();
+  const responseInit = { headers: { "X-Request-Id": requestId } };
 
   try {
-    const body = (await req.json().catch(() => null)) as { text?: unknown } | null;
-    if (!body || typeof body.text !== "string" || body.text.trim().length === 0) {
+    requireJsonContentType(req);
+    await requireAiAccess();
+    const parsed = classifyBodySchema.safeParse(await readJsonBody(req, MAX_BODY_BYTES));
+    if (!parsed.success) {
       return fail(
         appErrors.validation("`text` must be a non-empty string.", { fields: { text: ["Required"] } }),
-        { headers: { "X-Request-Id": requestId } }
+        responseInit
       );
     }
+    const { text } = parsed.data;
 
     const config = resolveOpenRouterConfig();
     if (!config.enabled) {
+      return fail(appErrors.serviceDisabled("The AI service is not configured."), responseInit);
+    }
+
+    if (text.length > config.limits.maxMessageLength) {
       return fail(
-        appErrors.serviceDisabled("The AI service is not configured."),
-        { headers: { "X-Request-Id": requestId } }
+        appErrors.validation(
+          `\`text\` exceeds the ${config.limits.maxMessageLength}-character limit.`
+        ),
+        responseInit
       );
     }
 
-    const limiter = getProductionRateLimiter();
-    const result = await limiter.hit({ type: "ip", value: clientIp(req) }, POLICY);
-    if (!result.allowed) {
-      return fail(
-        appErrors.rateLimit("Too many requests. Please try again shortly."),
-        { headers: { "X-Request-Id": requestId, "Retry-After": "60" } }
-      );
+    const limited = await enforceRateLimit(req, { requestId });
+    if (limited) {
+      return limited;
     }
 
     const model = resolveModel(undefined, config);
@@ -65,7 +75,7 @@ export async function POST(req: Request): Promise<Response> {
       getOpenRouterClient(),
       {
         model,
-        messages: [{ role: "user", content: classifyPrompt(body.text) }],
+        messages: [{ role: "user", content: classifyPrompt(text) }],
         maxTokens: config.limits.maxTokens,
         responseSchema: classifyResponseSchema,
       },
@@ -73,7 +83,7 @@ export async function POST(req: Request): Promise<Response> {
       { limits: config.limits, requestId }
     );
 
-    logger.info("classify.complete", { requestId, model, textLength: body.text.length });
+    logger.info("classify.complete", { requestId, model, textLength: text.length });
 
     return ok(
       {
@@ -81,7 +91,7 @@ export async function POST(req: Request): Promise<Response> {
         sentiment: completion.text.sentiment,
         summary: completion.text.summary,
       },
-      { headers: { "X-Request-Id": requestId } }
+      responseInit
     );
   } catch (error) {
     logger.error("classify.failed", {

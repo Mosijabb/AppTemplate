@@ -41,7 +41,10 @@
 | `SectionToolbar` | `children`, native div props | Right-aligned controls |
 
 `appNavGroups` (in `src/features/layout.ts`) is the single source of truth for
-the application navigation tree, shared by every page wrapped in `AppLayout`.
+the application navigation tree. `AppLayout` is rendered once by
+`src/app/(dashboard)/layout.tsx`, so pages in that route group render only
+their own content and the shell persists across navigations. `AppShell`
+provides a skip-to-content link and a focus-managed mobile drawer.
 
 ## `components/forms/`
 
@@ -67,9 +70,11 @@ the application navigation tree, shared by every page wrapped in `AppLayout`.
 
 | Feature | Description |
 | --- | --- |
-| `dashboard/` | DashboardClient — summary cards, quick actions, recent activity |
+| `dashboard/` | DashboardClient — summary cards, quick actions, recent activity (Server Component despite the name) |
+| `workflow/` | WorkflowClient — multi-step form with stepper, review step and error path |
+| `ai-demo/` | ChatDemo — the landing page's streaming chat island |
 | `settings/` | SettingsClient — profile, password, notifications, danger zone tabs |
-| `ai-playground/` | PlaygroundClient — model selector, streaming chat, token display |
+| `ai-playground/` | PlaygroundClient — model selector (allowlist from the server), multi-turn streaming chat with stop, token display |
 
 ## Naming conventions
 

@@ -1,6 +1,8 @@
 @import "tailwindcss";
 
-@custom-variant dark (&:is(.dark *));
+/* `dark:` utilities follow the same `data-theme` attribute next-themes sets
+   (not a `.dark` class), so they agree with the dark token values below. */
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
 /* ---------- tokens: light ---------- */
 :root {

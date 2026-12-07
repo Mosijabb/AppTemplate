@@ -16,6 +16,12 @@ export default defineConfig({
   resolve: {
     alias: {
       "@": fileURLToPath(new URL("./src", import.meta.url)),
+      // `server-only` throws unless resolved with the `react-server`
+      // condition (as Next does for server code). Unit tests exercise server
+      // modules directly, so resolve the marker to its no-op build.
+      "server-only": fileURLToPath(
+        new URL("./node_modules/server-only/empty.js", import.meta.url)
+      ),
     },
   },
   test: {

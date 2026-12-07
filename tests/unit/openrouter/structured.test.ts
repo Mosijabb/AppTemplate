@@ -14,7 +14,7 @@ function fakeClientWithText(text: string) {
         calls.push(request);
         return {
           model: "vendor/model",
-          choices: [{ delta: { content: text } }],
+          choices: [{ message: { role: "assistant", content: text } }],
           usage: { promptTokens: 3, completionTokens: 2, totalTokens: 5 },
           id: "gen-1",
         };
@@ -89,7 +89,9 @@ describe("completeChatStructured", () => {
     expect(result.text).toEqual({ verdict: "no", reason: "Not ok" });
   });
 
-  it("throws a validation error when the output is not valid JSON", async () => {
+  // Malformed provider output is an upstream failure (502), not a client
+  // validation error (400) — the caller's request was fine.
+  it("throws an upstream error when the output is not valid JSON", async () => {
     const { client } = fakeClientWithText("not json at all");
 
     await expect(
@@ -98,10 +100,10 @@ describe("completeChatStructured", () => {
         messages: [{ role: "user", content: "Is it ok?" }],
         responseSchema,
       }, AnswerSchema, context)
-    ).rejects.toThrow(/not valid JSON/i);
+    ).rejects.toMatchObject({ code: "UPSTREAM_ERROR", status: 502, message: expect.stringMatching(/not valid JSON/i) });
   });
 
-  it("throws a validation error when the JSON does not match the schema", async () => {
+  it("throws an upstream error when the JSON does not match the schema", async () => {
     const { client } = fakeClientWithText('{"verdict":"maybe"}');
 
     await expect(
@@ -110,7 +112,36 @@ describe("completeChatStructured", () => {
         messages: [{ role: "user", content: "Is it ok?" }],
         responseSchema,
       }, AnswerSchema, context)
-    ).rejects.toThrow(/did not match the expected shape/i);
+    ).rejects.toMatchObject({ code: "UPSTREAM_ERROR", status: 502, message: expect.stringMatching(/did not match the expected shape/i) });
+  });
+
+  it("reads text from multimodal content-part arrays", async () => {
+    const client = {
+      chat: {
+        send: async () => ({
+          model: "vendor/model",
+          choices: [
+            {
+              index: 0,
+              finishReason: "stop",
+              message: {
+                role: "assistant",
+                content: [
+                  { type: "text", text: '{"verdict":"yes",' },
+                  { type: "text", text: '"reason":"parts"}' },
+                ],
+              },
+            },
+          ],
+        }),
+      },
+    } as unknown as FakeClient;
+    const result = await completeChatStructured(client, {
+      model: "vendor/model",
+      messages: [{ role: "user", content: "?" }],
+      responseSchema,
+    }, AnswerSchema, context);
+    expect(result.text).toEqual({ verdict: "yes", reason: "parts" });
   });
 
   it("preserves the generic typing of the result", () => {

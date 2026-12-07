@@ -1,4 +1,4 @@
-import { z } from "zod";
+import { z } from "@/lib/validation/zod";
 
 import { fail, handleRouteError, ok } from "@/lib/api/response";
 import { appErrors } from "@/lib/errors/app-error";

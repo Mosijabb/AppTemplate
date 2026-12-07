@@ -24,8 +24,14 @@ export type RateLimitSubject =
 export interface RateLimitPolicy {
   /** Maximum hits allowed in `windowMs`. */
   limit: number;
-  /** Rolling window length in milliseconds. */
+  /** Window length in milliseconds. */
   windowMs: number;
+  /**
+   * Independent counter namespace. Policies with different buckets never
+   * share a counter for the same subject (e.g. `"ai"` vs `"auth-login"`).
+   * Defaults to `"default"`.
+   */
+  bucket?: string;
 }
 
 /** The outcome of a check, including the remaining budget. */
@@ -51,8 +57,8 @@ export interface RateLimiter {
    */
   hit(subject: RateLimitSubject, policy: RateLimitPolicy): Promise<RateLimitResult>;
 
-  /** Remove all counters for a subject (e.g. on logout or a key rotation). */
-  reset(subject: RateLimitSubject): Promise<void>;
+  /** Remove the counter for a subject (in `policy.bucket`, default bucket otherwise). */
+  reset(subject: RateLimitSubject, policy?: Pick<RateLimitPolicy, "bucket">): Promise<void>;
 
   /** Remove all counters. Used by tests only. */
   resetAll?(): Promise<void>;

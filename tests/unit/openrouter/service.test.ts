@@ -42,9 +42,14 @@ function fakeClient(options: {
         }
         return {
           model: options.model ?? "vendor/model",
+          // Real SDK non-streaming shape: `choices[].message.content`. (This
+          // fake used the streaming `delta` shape, which hid a bug where every
+          // non-streaming completion returned "" against the real API.)
           choices: [
             {
-              delta: { content: options.chunks?.length ? undefined : "Hello" },
+              index: 0,
+              finishReason: "stop",
+              message: { role: "assistant", content: options.chunks?.length ? undefined : "Hello" },
             },
           ],
           usage: { promptTokens: 3, completionTokens: 2, totalTokens: 5 },
@@ -204,24 +209,55 @@ describe("streamChat", () => {
     expect(seen.length).toBeGreaterThanOrEqual(1);
   });
 
-  it("surfaces a provider-side error chunk as a done update", async () => {
+  // Was "surfaces a provider-side error chunk as a done update". Ending with a
+  // normal `done` made a truncated answer indistinguishable from a complete
+  // one, so the client rendered partial text as if it were the full reply.
+  // The partial deltas are still delivered (the client already showed them);
+  // the stream then fails with a normalized, curated AppError.
+  it("throws a normalized error after the partial deltas on a provider error chunk", async () => {
     const { client } = fakeClient({
       chunks: [
         deltaChunk("partial"),
-        { id: "c", model: "vendor/model", error: { code: 500, message: "boom" } },
+        { id: "c", model: "vendor/model", error: { code: 500, message: "boom secret detail" } },
+        deltaChunk("never sent"),
       ],
     });
-    const updates: Array<{ type: string; result?: { text: string } }> = [];
-    for await (const update of streamChat(
-      client as never,
-      { model: "vendor/model", messages: [] },
-      context
-    )) {
-      updates.push(update as { type: string; result?: { text: string } });
+    const updates: Array<{ type: string }> = [];
+    let caught: unknown;
+    try {
+      for await (const update of streamChat(
+        client as never,
+        { model: "vendor/model", messages: [] },
+        context
+      )) {
+        updates.push(update);
+      }
+    } catch (error) {
+      caught = error;
     }
-    expect(updates.at(-1)?.type).toBe("done");
-    // Text received before the error is preserved rather than lost.
-    expect(updates.at(-1)?.result?.text).toBe("partial");
+    expect(updates).toEqual([{ type: "delta", content: "partial" }]);
+    expect(caught).toMatchObject({ code: "UPSTREAM_ERROR" });
+    expect((caught as Error).message).not.toContain("secret detail");
+  });
+
+  it("forwards the caller's abort signal to the SDK request", async () => {
+    const seen: unknown[] = [];
+    const client = {
+      chat: {
+        send: async (_request: unknown, opts: unknown) => {
+          seen.push(opts);
+          return { async *[Symbol.asyncIterator]() {} };
+        },
+      },
+    };
+    const ac = new AbortController();
+    for await (const _ of streamChat(client as never, { model: "vendor/model", messages: [] }, context, { signal: ac.signal })) {
+      void _;
+    }
+    const opts = seen[0] as { signal?: AbortSignal };
+    expect(opts.signal).toBeInstanceOf(AbortSignal);
+    ac.abort();
+    expect(opts.signal?.aborted).toBe(true);
   });
 });
 

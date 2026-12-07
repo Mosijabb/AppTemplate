@@ -22,6 +22,7 @@
   "type": "module",
   "private": "true",
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
     "@playwright/test": "^1.65.1",
     "@testing-library/jest-dom": "^8.0.0",
     "@testing-library/react": "^16.3.3",
@@ -60,10 +61,10 @@
     "next-themes": "^0.4.6",
     "postcss": "^8.5.34",
     "react-hook-form": "^7.92.0",
+    "server-only": "^0.0.1",
     "sonner": "^2.0.8",
     "tailwind-merge": "^3.7.2",
     "tailwindcss": "^4.3.5",
-    "zod": "^4.6.7",
-    "server-only": "^0.0.1"
+    "zod": "^4.6.7"
   }
 }

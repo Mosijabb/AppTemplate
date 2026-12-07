@@ -1,8 +1,10 @@
 "use client";
 
 import { useState } from "react";
-import { z } from "zod";
+import { z } from "@/lib/validation/zod";
 import Link from "next/link";
+import { Check } from "lucide-react";
+import { useFormContext } from "react-hook-form";
 
 import { Stepper } from "@/components/ui/stepper";
 import { Button } from "@/components/ui/button";
@@ -38,7 +40,8 @@ const allStepSchemas: Record<StepId, z.ZodType<unknown>> = {
   "Personal Info": step1Schema,
   "Account Details": step2Schema,
   Preferences: step3Schema,
-  Review: z.object({}),
+  // Only `username` is read on submit (to drive the demo error path).
+  Review: z.object({ username: z.string().optional() }),
 };
 
 function StepContent({ step }: { step: StepId }) {
@@ -105,28 +108,81 @@ function StepContent({ step }: { step: StepId }) {
         </div>
       );
     case "Review":
-      return (
-        <div className="space-y-3 text-sm">
-          <div className="flex justify-between">
-            <span className="text-muted-foreground">Personal Info</span>
-            <span className="text-foreground">Completed</span>
-          </div>
-          <div className="flex justify-between">
-            <span className="text-muted-foreground">Account Details</span>
-            <span className="text-foreground">Completed</span>
-          </div>
-          <div className="flex justify-between">
-            <span className="text-muted-foreground">Preferences</span>
-            <span className="text-foreground">Completed</span>
-          </div>
-        </div>
-      );
+      return <ReviewSummary />;
     default:
       return null;
   }
 }
 
-export default function WorkflowPage() {
+const TIMEZONE_LABELS: Record<string, string> = {
+  UTC: "UTC",
+  "America/New_York": "Eastern Time",
+  "America/Los_Angeles": "Pacific Time",
+  "Europe/London": "London Time",
+};
+
+/**
+ * Read-back of everything entered so far, so the user can check it before
+ * finishing. Values live in the single form instance shared by all steps.
+ */
+function ReviewSummary() {
+  const { getValues } = useFormContext();
+  const values = getValues() as Partial<{
+    name: string;
+    email: string;
+    username: string;
+    password: string;
+    notifications: boolean;
+    timezone: string;
+  }>;
+
+  const rows: Array<[string, string]> = [
+    ["Full Name", values.name || "—"],
+    ["Email Address", values.email || "—"],
+    ["Username", values.username || "—"],
+    ["Password", values.password ? "••••••••" : "—"],
+    ["Notifications", values.notifications ? "Enabled" : "Disabled"],
+    ["Timezone", (values.timezone && TIMEZONE_LABELS[values.timezone]) || values.timezone || "—"],
+  ];
+
+  return (
+    <dl className="divide-y divide-border rounded-md border border-border text-sm">
+      {rows.map(([label, value]) => (
+        <div key={label} className="flex flex-wrap justify-between gap-2 px-4 py-2.5">
+          <dt className="text-muted-foreground">{label}</dt>
+          <dd className="min-w-0 break-words font-medium text-foreground">{value}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+/**
+ * Initial values for every step. Without a default, an untouched checkbox is
+ * `undefined` and `z.boolean()` rejects it with a cryptic message, blocking
+ * the step until the user toggles it twice.
+ */
+const WORKFLOW_DEFAULTS = {
+  name: "",
+  email: "",
+  username: "",
+  password: "",
+  notifications: false,
+  timezone: "",
+};
+
+/** Username that triggers the simulated server error (demo only). */
+const FAILING_USERNAME = "fail";
+
+/**
+ * Multi-step form demo: per-step Zod validation, a stepper, a review step and
+ * a simulated async submit with an error path.
+ *
+ * The submit failure is deterministic (use the username `fail`) rather than
+ * random, so the success path is stable in E2E tests and the error state can
+ * still be demonstrated on demand.
+ */
+export function WorkflowClient() {
   const [activeStepIndex, setActiveStepIndex] = useState(0);
   const [completedSteps, setCompletedSteps] = useState<number[]>([]);
   const [submitted, setSubmitted] = useState(false);
@@ -142,7 +198,7 @@ export default function WorkflowPage() {
     setActiveStepIndex((prev) => prev - 1);
   };
 
-  const advance = async () => {
+  const advance = async (values: { username?: string }) => {
     setError(null);
 
     if (canGoNext) {
@@ -157,10 +213,10 @@ export default function WorkflowPage() {
     try {
       await new Promise((resolve, reject) => {
         setTimeout(() => {
-          if (Math.random() < 0.9) {
-            resolve(void 0);
-          } else {
+          if (values.username?.trim().toLowerCase() === FAILING_USERNAME) {
             reject(new Error("Server temporarily unavailable. Please try again."));
+          } else {
+            resolve(void 0);
           }
         }, 800);
       });
@@ -170,22 +226,32 @@ export default function WorkflowPage() {
     }
   };
 
+  const startOver = () => {
+    setSubmitted(false);
+    setError(null);
+    setCompletedSteps([]);
+    setActiveStepIndex(0);
+  };
+
   if (submitted) {
     return (
-      <div className="max-w-md mx-auto py-12 px-4">
+      <div className="mx-auto max-w-md py-8">
         <Card className="border-success bg-success/5">
-          <CardBody className="text-center py-8">
-            <div className="flex size-16 items-center justify-center rounded-full bg-success text-success-foreground mx-auto mb-4">
-              <span className="text-2xl">✓</span>
+          <CardBody className="py-8 text-center">
+            <div className="mx-auto mb-4 flex size-16 items-center justify-center rounded-full bg-success text-success-foreground">
+              <Check className="size-8" aria-hidden />
             </div>
-            <CardTitle>Workflow Complete</CardTitle>
-            <CardDescription>
+            <h1 className="text-xl font-semibold tracking-tight text-foreground">Workflow Complete</h1>
+            <CardDescription className="mt-1.5">
               Your information has been submitted successfully.
             </CardDescription>
           </CardBody>
-          <CardBody className="pt-0">
-            <Button asChild className="w-full">
-              <Link href="/">Start Over</Link>
+          <CardBody className="flex flex-col gap-2 pt-0 sm:flex-row">
+            <Button className="w-full sm:flex-1" onClick={startOver}>
+              Start over
+            </Button>
+            <Button asChild variant="outline" className="w-full sm:flex-1">
+              <Link href="/dashboard">Go to dashboard</Link>
             </Button>
           </CardBody>
         </Card>
@@ -194,11 +260,13 @@ export default function WorkflowPage() {
   }
 
   return (
-    <div className="max-w-2xl mx-auto py-8 px-4">
+    <div className="mx-auto max-w-2xl py-2">
       <div className="mb-8">
         <h1 className="text-3xl font-bold tracking-tight">Setup Workflow</h1>
         <p className="text-muted-foreground mt-2">
-          Complete the four steps below to set up your account.
+          Complete the four steps below to set up your account. Use the username{" "}
+          <code className="rounded-sm bg-surface-secondary px-1 font-mono text-sm">fail</code> to
+          preview the error state.
         </p>
       </div>
 
@@ -212,7 +280,7 @@ export default function WorkflowPage() {
           </CardHeader>
           <CardBody className="pt-0">
             {error ? (
-              <Alert variant="danger">
+              <Alert variant="danger" className="mb-4">
                 <AlertTitle>Error</AlertTitle>
                 <AlertDescription>{error}</AlertDescription>
               </Alert>
@@ -222,7 +290,7 @@ export default function WorkflowPage() {
               config={{
                 // eslint-disable-next-line @typescript-eslint/no-explicit-any
                 schema: allStepSchemas[stepId] as z.ZodType<any>,
-                defaultValues: {},
+                defaultValues: WORKFLOW_DEFAULTS,
                 onSubmit: advance,
               }}
             >
@@ -230,7 +298,7 @@ export default function WorkflowPage() {
                 <form onSubmit={f.onSubmit} className="space-y-6">
                   <StepContent step={stepId} />
 
-                  <div className="flex items-center justify-between pt-6">
+                  <div className="flex items-center justify-between gap-2 pt-6">
                     {canGoPrevious ? (
                       <Button
                         type="button"
@@ -242,22 +310,14 @@ export default function WorkflowPage() {
                       </Button>
                     ) : null}
 
-                    <div className="flex items-center gap-2">
-                      {canGoNext ? (
-                        <Button
-                          type="submit"
-                          disabled={f.formState.isSubmitting}
-                        >
-                          {f.formState.isSubmitting ? "Processing…" : "Next"}
-                        </Button>
-                      ) : (
-                        <Button
-                          type="submit"
-                          disabled={f.formState.isSubmitting}
-                        >
-                          {f.formState.isSubmitting ? "Submitting…" : "Finish"}
-                        </Button>
-                      )}
+                    <div className="ml-auto flex items-center gap-2">
+                      <Button
+                        type="submit"
+                        loading={f.formState.isSubmitting}
+                        loadingText={canGoNext ? "Processing…" : "Submitting…"}
+                      >
+                        {canGoNext ? "Next" : "Finish"}
+                      </Button>
                     </div>
                   </div>
                 </form>

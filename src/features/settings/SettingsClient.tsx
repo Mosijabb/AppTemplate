@@ -2,13 +2,15 @@
 
 import { useState } from "react";
 import Image from "next/image";
-import { z } from "zod";
+import { z } from "@/lib/validation/zod";
 import { FormInput, FormTextarea, FormSwitch, useZodForm } from "@/components/forms";
 import { FormProvider as RhfFormProvider } from "react-hook-form";
 import { Button } from "@/components/ui/button";
 import { Card, CardBody, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { ConfirmationDialog } from "@/components/ui/confirmation-dialog";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { toast } from "@/lib/feedback/toast";
 import { User, Lock, Shield, Bell } from "lucide-react";
 
@@ -79,14 +81,20 @@ export function SettingsClient({ user }: SettingsClientProps) {
   });
 
   const [isDeleting, setIsDeleting] = useState(false);
+  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
 
+  // Uses the design-system ConfirmationDialog rather than `window.confirm`,
+  // which blocks the main thread, cannot be styled and is suppressed in some
+  // embedded browsers.
   const handleDeleteAccount = async () => {
-    if (!confirm("This will permanently delete your account and all data. Are you sure?")) return;
-    if (!prompt("Type 'DELETE' to confirm")) return;
-
     setIsDeleting(true);
-    toast.success("Account deleted (demo — not persisted)");
-    setIsDeleting(false);
+    try {
+      // Replace with the application's real deletion call.
+      toast.success("Account deleted (demo — not persisted)");
+      setConfirmDeleteOpen(false);
+    } finally {
+      setIsDeleting(false);
+    }
   };
 
   return (
@@ -96,30 +104,25 @@ export function SettingsClient({ user }: SettingsClientProps) {
         <p className="text-muted-foreground">Manage your account settings and preferences</p>
       </div>
 
-      <div className="flex gap-4 border-b border-border mb-6 flex-wrap">
-        {tabs.map((tab) => (
-          <button
-            key={tab.id}
-            type="button"
-            onClick={() => setActiveTab(tab.id)}
-            aria-pressed={activeTab === tab.id}
-            className={`flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-t-lg border-b-2 transition-colors ${
-              activeTab === tab.id
-                ? "border-primary text-primary"
-                : "border-transparent text-muted-foreground hover:text-foreground"
-            }`}
-          >
-            <tab.icon className="h-4 w-4" />
-            {tab.label}
-          </button>
-        ))}
+      <Tabs value={activeTab} onValueChange={(value) => setActiveTab(value as TabId)}>
+      {/* Radix Tabs: proper tablist semantics and arrow-key navigation. The
+          list scrolls horizontally on narrow screens instead of wrapping. */}
+      <div className="-mx-1 overflow-x-auto px-1 pb-1">
+        <TabsList aria-label="Settings sections">
+          {tabs.map((tab) => (
+            <TabsTrigger key={tab.id} value={tab.id}>
+              <tab.icon className="size-4" aria-hidden />
+              {tab.label}
+            </TabsTrigger>
+          ))}
+        </TabsList>
       </div>
 
-      {activeTab === "profile" && (
+      <TabsContent value="profile">
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
-              <User className="h-5 w-5" /> Profile
+              <User className="size-5" aria-hidden /> Profile
             </CardTitle>
             <CardDescription>Update your personal information</CardDescription>
           </CardHeader>
@@ -148,7 +151,7 @@ export function SettingsClient({ user }: SettingsClientProps) {
                 name="name"
                 label="Display Name"
                 description="This is how others will see you"
-                inputProps={{ placeholder: "Your name" }}
+                inputProps={{ placeholder: "Your name", autoComplete: "name" }}
               />
 
               <FormTextarea
@@ -158,20 +161,20 @@ export function SettingsClient({ user }: SettingsClientProps) {
                 textareaProps={{ placeholder: "Tell us about yourself..." }}
               />
 
-              <Button type="submit" disabled={profileForm.formState.isSubmitting}>
-                {profileForm.formState.isSubmitting ? "Saving..." : "Save Changes"}
+              <Button type="submit" loading={profileForm.formState.isSubmitting} loadingText="Saving…">
+                Save Changes
               </Button>
               </RhfFormProvider>
             </form>
           </CardBody>
         </Card>
-      )}
+      </TabsContent>
 
-      {activeTab === "password" && (
+      <TabsContent value="password">
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
-              <Lock className="h-5 w-5" /> Change Password
+              <Lock className="size-5" aria-hidden /> Change Password
             </CardTitle>
             <CardDescription>Update your password. You need to enter your current password.</CardDescription>
           </CardHeader>
@@ -181,32 +184,32 @@ export function SettingsClient({ user }: SettingsClientProps) {
                 <FormInput
                   name="currentPassword"
                   label="Current Password"
-                  inputProps={{ type: "password", placeholder: "Enter your current password" }}
+                  inputProps={{ type: "password", placeholder: "Enter your current password", autoComplete: "current-password" }}
                 />
                 <FormInput
                   name="newPassword"
                   label="New Password"
-                  inputProps={{ type: "password", placeholder: "Enter new password (min 8 characters)" }}
+                  inputProps={{ type: "password", placeholder: "Enter new password (min 8 characters)", autoComplete: "new-password" }}
                 />
                 <FormInput
                   name="confirmPassword"
                   label="Confirm New Password"
-                  inputProps={{ type: "password", placeholder: "Confirm your new password" }}
+                  inputProps={{ type: "password", placeholder: "Confirm your new password", autoComplete: "new-password" }}
                 />
-                <Button type="submit" disabled={passwordForm.formState.isSubmitting}>
-                  {passwordForm.formState.isSubmitting ? "Changing..." : "Change Password"}
+                <Button type="submit" loading={passwordForm.formState.isSubmitting} loadingText="Changing…">
+                  Change Password
                 </Button>
               </RhfFormProvider>
             </form>
           </CardBody>
         </Card>
-      )}
+      </TabsContent>
 
-      {activeTab === "notifications" && (
+      <TabsContent value="notifications">
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
-              <Bell className="h-5 w-5" /> Notifications
+              <Bell className="size-5" aria-hidden /> Notifications
             </CardTitle>
             <CardDescription>Choose the emails you want to receive</CardDescription>
           </CardHeader>
@@ -230,20 +233,20 @@ export function SettingsClient({ user }: SettingsClientProps) {
                     description="Get notified about suspicious login attempts and security changes"
                   />
                 </div>
-                <Button type="submit" disabled={notificationsForm.formState.isSubmitting}>
-                  {notificationsForm.formState.isSubmitting ? "Saving..." : "Save Preferences"}
+                <Button type="submit" loading={notificationsForm.formState.isSubmitting} loadingText="Saving…">
+                  Save Preferences
                 </Button>
               </RhfFormProvider>
             </form>
           </CardBody>
         </Card>
-      )}
+      </TabsContent>
 
-      {activeTab === "danger" && (
+      <TabsContent value="danger">
         <Card className="border-danger/25">
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-danger">
-              <Shield className="h-5 w-5" /> Danger Zone
+              <Shield className="size-5" aria-hidden /> Danger Zone
             </CardTitle>
             <CardDescription>Irreversible and destructive actions</CardDescription>
           </CardHeader>
@@ -256,18 +259,29 @@ export function SettingsClient({ user }: SettingsClientProps) {
               </AlertDescription>
             </Alert>
 
-            <div className="mt-6 flex items-center justify-between gap-4 p-4 border rounded-lg bg-muted">
+            <div className="mt-6 flex flex-col gap-4 rounded-lg border border-border bg-surface-secondary p-4 sm:flex-row sm:items-center sm:justify-between">
               <div>
                 <p className="font-medium">Delete Account</p>
                 <p className="text-sm text-muted-foreground">Permanently delete your account and all data</p>
               </div>
-              <Button variant="danger" disabled={isDeleting} onClick={handleDeleteAccount}>
-                {isDeleting ? "Deleting..." : "Delete Account"}
+              <Button variant="danger" className="shrink-0" onClick={() => setConfirmDeleteOpen(true)}>
+                Delete Account
               </Button>
             </div>
+            <ConfirmationDialog
+              open={confirmDeleteOpen}
+              onOpenChange={setConfirmDeleteOpen}
+              variant="destructive"
+              title="Delete your account?"
+              description="This permanently deletes your account and all of its data. This cannot be undone."
+              confirmLabel="Delete account"
+              isConfirming={isDeleting}
+              onConfirm={handleDeleteAccount}
+            />
           </CardBody>
         </Card>
-      )}
+      </TabsContent>
+      </Tabs>
     </div>
   );
 }

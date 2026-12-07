@@ -122,9 +122,11 @@ export function SidebarItem({
 
   if (item.disabled) {
     return (
-      <div className={className} aria-disabled="true">
-        {content}
-      </div>
+      <li className="list-none">
+        <div className={className} aria-disabled="true">
+          {content}
+        </div>
+      </li>
     );
   }
 

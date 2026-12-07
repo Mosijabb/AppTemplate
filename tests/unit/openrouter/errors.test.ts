@@ -7,13 +7,26 @@ import {
 import { AppError, appErrors } from "@/lib/errors/app-error";
 
 describe("normalizeOpenRouterError", () => {
-  it("maps a 401 to unauthenticated", () => {
+  // Was "maps a 401 to unauthenticated". A provider 401 means OpenRouter
+  // rejected the *server's* API key; telling the end user "You are not signed
+  // in" was wrong (and a 401 makes clients with real auth redirect to sign-in).
+  // It is an operator-side outage: 503 with a generic message.
+  it("maps a provider 401 (server key rejected) to a 503, never 'not signed in'", () => {
     const error = normalizeOpenRouterError({
       statusCode: 401,
       body: "invalid api key",
     });
     expect(error).toBeInstanceOf(AppError);
-    expect(error.code).toBe("UNAUTHENTICATED");
+    expect(error.code).toBe("SERVICE_DISABLED");
+    expect(error.status).toBe(503);
+    expect(error.message).not.toMatch(/sign/i);
+    expect(error.message).not.toContain("invalid api key");
+  });
+
+  it("maps a 403 to forbidden without blaming the user's account", () => {
+    const error = normalizeOpenRouterError({ statusCode: 403, body: "flagged" });
+    expect(error.code).toBe("FORBIDDEN");
+    expect(error.message).not.toMatch(/your account/i);
   });
 
   it("maps a 429 to rate limit", () => {
@@ -80,7 +93,7 @@ describe("fromCaughtError", () => {
 
   it("normalizes an SDK-like error object", () => {
     const error = fromCaughtError({ statusCode: 401, body: "bad" });
-    expect(error.code).toBe("UNAUTHENTICATED");
+    expect(error.code).toBe("SERVICE_DISABLED");
   });
 
   it("normalizes an SDK-like Error with statusCode", () => {

@@ -63,6 +63,29 @@ describe("resolveOpenRouterConfig", () => {
   });
 });
 
+describe("default model resolution", () => {
+  it("falls back to the first allowlisted model when no default is set", () => {
+    const config = resolveOpenRouterConfig(
+      baseEnv({ OPENROUTER_DEFAULT_MODEL: undefined, OPENROUTER_ALLOWED_MODELS: "a/one,b/two" })
+    );
+    expect(config.defaultModel).toBe("a/one");
+    expect(config.allowedModels).toEqual(["a/one", "b/two"]);
+  });
+
+  it("reports a non-allowlisted default as a server misconfiguration (503)", () => {
+    try {
+      resolveOpenRouterConfig(
+        baseEnv({ OPENROUTER_DEFAULT_MODEL: "x/y", OPENROUTER_ALLOWED_MODELS: "a/one" })
+      );
+      expect.unreachable();
+    } catch (error) {
+      expect(error).toBeInstanceOf(AppError);
+      expect((error as AppError).status).toBe(503);
+      expect((error as AppError).message).not.toContain("OPENROUTER_");
+    }
+  });
+});
+
 describe("resolveModel", () => {
   const config = resolveOpenRouterConfig(baseEnv());
 
@@ -126,10 +149,16 @@ describe("parseChatRequest", () => {
 });
 
 describe("resolveAllowedModels", () => {
-  it("adds fallback models when the env is empty", () => {
+  // Was: fallback[0] === "openrouter/auto". `auto` can route to paid models,
+  // so it is no longer part of the implicit fallback; only `openrouter/free`.
+  it("falls back to openrouter/free only (never openrouter/auto) when the env is empty", () => {
     const allowed = resolveAllowedModels(undefined);
-    expect(allowed.length).toBeGreaterThan(0);
-    expect(allowed[0]).toBe("openrouter/auto");
+    expect(allowed).toEqual(["openrouter/free"]);
+    expect(allowed).not.toContain("openrouter/auto");
+  });
+
+  it("allows openrouter/auto only when explicitly allowlisted", () => {
+    expect(resolveAllowedModels("openrouter/auto")).toEqual(["openrouter/auto"]);
   });
 
   it("deduplicates while preserving order", () => {
@@ -138,6 +167,12 @@ describe("resolveAllowedModels", () => {
     );
     expect(allowed).toContain("openai/gpt-4.1");
     expect(allowed.filter((m) => m === "openai/gpt-4.1")).toHaveLength(1);
+  });
+
+  it("never widens an explicit allowlist with the fallback router IDs", () => {
+    const allowed = resolveAllowedModels("openai/gpt-4.1");
+    expect(allowed).toEqual(["openai/gpt-4.1"]);
+    expect(allowed).not.toContain("openrouter/auto");
   });
 
   it("trims each entry", () => {

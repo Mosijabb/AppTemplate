@@ -1,6 +1,9 @@
 "use client";
 
-import { AppShell } from "@/components/layout";
+import Link from "next/link";
+
+import { AppShell } from "@/components/layout/app-shell";
+import { siteConfig } from "@/config/site";
 import { appNavGroups } from "@/features/layout";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
 
@@ -23,7 +26,13 @@ export function AppLayout({
       groups={appNavGroups}
       header={
         <div className="flex flex-1 items-center justify-between gap-3">
-          <h1 className="truncate text-base font-semibold text-foreground">AppTemplate</h1>
+          {/* Brand link, not a heading: each page owns its single <h1>. */}
+          <Link
+            href="/"
+            className="truncate rounded-sm text-base font-semibold text-foreground transition-colors hover:text-primary"
+          >
+            {siteConfig.name}
+          </Link>
           <ThemeToggle />
         </div>
       }

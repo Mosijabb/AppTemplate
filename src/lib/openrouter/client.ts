@@ -2,6 +2,7 @@ import "server-only";
 
 import { OpenRouter } from "@openrouter/sdk";
 
+import { siteConfig } from "@/config/site";
 import { resolveOpenRouterConfig } from "@/lib/openrouter/config";
 import { AppError } from "@/lib/errors/app-error";
 import { ERROR_CODES } from "@/lib/errors/error-codes";
@@ -45,8 +46,9 @@ export function getOpenRouterClient(): OpenRouter {
   // client bundle, so the key cannot leak into a browser request.
   cachedClient = new OpenRouter({
     apiKey: config.apiKey,
+    // Attribution metadata only; the title defaults to siteConfig.name.
     httpReferer: config.siteUrl || undefined,
-    appTitle: config.appName || undefined,
+    appTitle: config.appName || siteConfig.name,
     timeoutMs: config.limits.timeoutMs,
   });
 

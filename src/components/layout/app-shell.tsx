@@ -3,10 +3,11 @@
 import { Menu, X } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Sidebar } from "@/components/layout/sidebar";
+import { siteConfig } from "@/config/site";
 import { cn } from "@/lib/utils";
 import type { AppShellProps } from "@/types/layout";
 
@@ -42,18 +43,49 @@ export function AppShell({
   // not an effect, so this is a single render rather than a cascade.
   const closeDrawer = () => setDrawerOpen(false);
 
-  // Escape closes the mobile drawer.
+  const menuButtonRef = useRef<HTMLButtonElement>(null);
+  const closeButtonRef = useRef<HTMLButtonElement>(null);
+  const drawerRef = useRef<HTMLDivElement>(null);
+
+  // While the drawer is open it behaves like a modal dialog: focus moves into
+  // it, Tab cycles inside it, Escape closes it, and focus returns to the
+  // trigger afterwards so keyboard and screen-reader users keep their place.
   useEffect(() => {
     if (!drawerOpen) {
       return;
     }
+    const trigger = menuButtonRef.current;
+    closeButtonRef.current?.focus();
+
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         setDrawerOpen(false);
+        return;
+      }
+      if (event.key !== "Tab" || !drawerRef.current) {
+        return;
+      }
+      const focusable = drawerRef.current.querySelectorAll<HTMLElement>(
+        'a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])'
+      );
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      if (!first || !last) {
+        return;
+      }
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
       }
     };
     document.addEventListener("keydown", onKeyDown);
-    return () => document.removeEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("keydown", onKeyDown);
+      trigger?.focus();
+    };
   }, [drawerOpen]);
 
   // Lock body scroll while the drawer is open.
@@ -74,6 +106,12 @@ export function AppShell({
 
   return (
     <div className={cn("min-h-dvh bg-background", className)}>
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-3 focus:z-toast focus:rounded-md focus:bg-surface-elevated focus:px-3 focus:py-2 focus:text-sm focus:font-medium focus:text-foreground focus:shadow-elevated"
+      >
+        Skip to content
+      </a>
       <div className="hidden lg:fixed lg:inset-y-0 lg:left-0 lg:z-sidebar lg:flex lg:w-64 lg:flex-col">
         {navContent}
       </div>
@@ -81,18 +119,27 @@ export function AppShell({
       <div className="flex min-w-0 flex-1 flex-col lg:pl-64">
         <header className="sticky top-0 z-header flex h-14 items-center gap-3 border-b border-border bg-background/80 px-4 backdrop-blur sm:px-6">
           <Button
+            ref={menuButtonRef}
             variant="ghost"
             size="icon"
             aria-label="Open navigation"
+            aria-expanded={drawerOpen}
+            aria-controls="mobile-navigation"
             className="lg:hidden"
             onClick={() => setDrawerOpen(true)}
           >
-            <Menu className="size-5" />
+            <Menu className="size-5" aria-hidden />
           </Button>
           {header ?? <ShellHeader />}
         </header>
 
-        <main className="flex-1 px-4 py-6 sm:px-6 lg:px-8">{children}</main>
+        <main
+          id="main-content"
+          tabIndex={-1}
+          className="flex-1 px-4 py-6 focus:outline-none sm:px-6 lg:px-8"
+        >
+          {children}
+        </main>
       </div>
 
       {drawerOpen ? (
@@ -103,6 +150,8 @@ export function AppShell({
             onClick={() => setDrawerOpen(false)}
           />
           <div
+            ref={drawerRef}
+            id="mobile-navigation"
             role="dialog"
             aria-modal="true"
             aria-label="Navigation"
@@ -111,12 +160,13 @@ export function AppShell({
             <div className="flex items-center justify-between border-b border-border px-4 py-3">
               <span className="text-sm font-semibold text-foreground">Menu</span>
               <Button
+                ref={closeButtonRef}
                 variant="ghost"
                 size="icon"
                 aria-label="Close navigation"
                 onClick={() => setDrawerOpen(false)}
               >
-                <X className="size-4" />
+                <X className="size-4" aria-hidden />
               </Button>
             </div>
             <div className="h-[calc(100%-3.5rem)] overflow-y-auto">{navContent}</div>
@@ -132,7 +182,7 @@ function ShellHeader() {
   return (
     <span className="flex items-center gap-2 text-sm font-medium text-muted-foreground">
       <Link href="/" className="hover:text-foreground">
-        AppTemplate
+        {siteConfig.name}
       </Link>
     </span>
   );

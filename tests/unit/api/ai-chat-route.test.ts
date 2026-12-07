@@ -13,6 +13,10 @@ type MockSend = {
 const sendMock = vi.fn<MockSend["send"]>();
 const modelsGetMock = vi.fn();
 
+vi.mock("next/headers", () => ({
+  cookies: async () => ({ get: () => undefined }),
+}));
+
 vi.mock("@/lib/openrouter/client", () => ({
   getOpenRouterClient: () => ({
     chat: { send: sendMock },
@@ -128,18 +132,125 @@ describe("POST /api/ai/chat", () => {
   });
 
   it("rejects a disallowed model before calling the provider", async () => {
-    process.env = baseEnv({ OPENROUTER_ALLOWED_MODELS: "allowed/model" });
+    // The default must itself be allowlisted, otherwise the request fails on
+    // misconfiguration (503) before the model check this test is about.
+    process.env = baseEnv({ OPENROUTER_ALLOWED_MODELS: "vendor/model,allowed/model" });
     const res = await POST(jsonRequest({ model: "evil/model", messages: validMessages }));
     // resolveModel throws INVALID_MODEL -> 400-class response.
     expect([400, 422]).toContain(res.status);
+    expect((await res.json()).error.code).toBe("INVALID_MODEL");
     expect(sendMock).not.toHaveBeenCalled();
   });
 
-  it("returns 401 when the provider is not configured", async () => {
-    process.env = baseEnv({ OPENROUTER_API_KEY: "" });
+  it("does not let a model outside an explicit allowlist through (no implicit openrouter/auto)", async () => {
+    const res = await POST(jsonRequest({ model: "openrouter/auto", messages: validMessages }));
+    expect(res.status).toBe(400);
+    expect(sendMock).not.toHaveBeenCalled();
+  });
+
+  it("returns 503 (not a client error) when the default model is not allowlisted", async () => {
+    process.env = baseEnv({ OPENROUTER_ALLOWED_MODELS: "other/model" });
+    const res = await POST(jsonRequest({ messages: validMessages }));
+    expect(res.status).toBe(503);
+    const raw = JSON.stringify(await res.json());
+    expect(raw).not.toContain("OPENROUTER_");
+    expect(sendMock).not.toHaveBeenCalled();
+  });
+
+  it("returns 401 before any limiter/provider work when auth is configured and the caller is anonymous", async () => {
+    process.env = baseEnv({ AUTH_PASSWORD: "correct horse battery staple", AUTH_SECRET: "s".repeat(40) });
     const res = await POST(jsonRequest({ messages: validMessages }));
     expect(res.status).toBe(401);
+    expect(hitMock).not.toHaveBeenCalled();
     expect(sendMock).not.toHaveBeenCalled();
+  });
+
+  it("returns 503 in production without auth unless AI_PUBLIC_ACK=true", async () => {
+    process.env = baseEnv({ NODE_ENV: "production" });
+    const refused = await POST(jsonRequest({ messages: validMessages }));
+    expect(refused.status).toBe(503);
+    expect(hitMock).not.toHaveBeenCalled();
+    expect(sendMock).not.toHaveBeenCalled();
+  });
+
+  it("returns 415 when the content type is not JSON (CSRF guard)", async () => {
+    const req = new Request("http://localhost/api/ai/chat", {
+      method: "POST",
+      headers: { "content-type": "text/plain" },
+      body: JSON.stringify({ messages: validMessages }),
+    });
+    const res = await POST(req);
+    expect(res.status).toBe(415);
+    expect(hitMock).not.toHaveBeenCalled();
+    expect(sendMock).not.toHaveBeenCalled();
+  });
+
+  it("returns 413 when the body exceeds the byte cap", async () => {
+    const big = "x".repeat(20 * 1024);
+    const res = await POST(jsonRequest({ messages: [{ role: "user", content: big }] }));
+    expect(res.status).toBe(413);
+    expect(sendMock).not.toHaveBeenCalled();
+  });
+
+  it("rejects an out-of-range temperature", async () => {
+    const res = await POST(jsonRequest({ messages: validMessages, temperature: 50 }));
+    expect(res.status).toBe(400);
+    expect(sendMock).not.toHaveBeenCalled();
+  });
+
+  it("rejects an unknown message role", async () => {
+    const res = await POST(jsonRequest({ messages: [{ role: "tool", content: "x" }] }));
+    expect(res.status).toBe(400);
+    expect(sendMock).not.toHaveBeenCalled();
+  });
+
+  // Was "returns 401 when the provider is not configured". A missing server
+  // key is operator misconfiguration; 401 means "the caller must sign in",
+  // which is wrong and would send authenticated clients to a login loop.
+  it("returns 503 when the provider is not configured", async () => {
+    process.env = baseEnv({ OPENROUTER_API_KEY: "" });
+    const res = await POST(jsonRequest({ messages: validMessages }));
+    expect(res.status).toBe(503);
+    expect((await res.json()).error.code).toBe("SERVICE_DISABLED");
+    expect(sendMock).not.toHaveBeenCalled();
+  });
+
+  it("maps a provider 401 (server key rejected) to 503 without 'sign in' wording", async () => {
+    sendMock.mockRejectedValueOnce(Object.assign(new Error("No auth credentials found"), { statusCode: 401 }));
+    const res = await POST(jsonRequest({ messages: validMessages }));
+    expect(res.status).toBe(503);
+    const raw = JSON.stringify(await res.json());
+    expect(raw).not.toMatch(/sign/i);
+    expect(raw).not.toContain("No auth credentials");
+  });
+
+  it("returns a real HTTP error (not a 200 stream) when the stream fails to open", async () => {
+    sendMock.mockRejectedValueOnce(Object.assign(new Error("upstream down"), { statusCode: 503 }));
+    const res = await POST(jsonRequest({ messages: validMessages, stream: true }));
+    expect(res.status).toBe(502);
+    expect(res.headers.get("content-type")).toContain("application/json");
+  });
+
+  it("signals a mid-stream provider error with an SSE error event (no done)", async () => {
+    const chunks = [
+      { id: "1", model: "vendor/model", choices: [{ delta: { content: "Hel" } }] },
+      { id: "2", model: "vendor/model", error: { code: 502, message: "provider internal detail" } },
+    ];
+    sendMock.mockResolvedValueOnce({
+      async *[Symbol.asyncIterator]() {
+        for (const chunk of chunks) {
+          yield chunk;
+        }
+      },
+    });
+    const res = await POST(jsonRequest({ messages: validMessages, stream: true }));
+    expect(res.status).toBe(200);
+    const text = await res.text();
+    expect(text).toContain('"content":"Hel"');
+    expect(text).toContain('"type":"error"');
+    expect(text).toContain('"code":"UPSTREAM_ERROR"');
+    expect(text).not.toContain('"type":"done"');
+    expect(text).not.toContain("provider internal detail");
   });
 
   it("returns a failure when the provider throws", async () => {
@@ -153,7 +264,7 @@ describe("POST /api/ai/chat", () => {
   it("returns 200 with completion data on success", async () => {
     sendMock.mockResolvedValueOnce({
       model: "vendor/model",
-      choices: [{ delta: { content: "Hello from the model" } }],
+      choices: [{ message: { role: "assistant", content: "Hello from the model" } }],
       usage: { promptTokens: 3, completionTokens: 2, totalTokens: 5 },
       id: "gen-1",
     });
@@ -169,7 +280,7 @@ describe("POST /api/ai/chat", () => {
   it("passes the resolved model and non-stream flag to the provider", async () => {
     sendMock.mockResolvedValueOnce({
       model: "vendor/model",
-      choices: [{ delta: { content: "ok" } }],
+      choices: [{ message: { role: "assistant", content: "ok" } }],
     });
     await POST(jsonRequest({ messages: validMessages }));
     const request = sendMock.mock.calls[0]?.[0] as {
@@ -182,7 +293,7 @@ describe("POST /api/ai/chat", () => {
   it("uses the default model when the request omits one", async () => {
     sendMock.mockResolvedValueOnce({
       model: "vendor/model",
-      choices: [{ delta: { content: "ok" } }],
+      choices: [{ message: { role: "assistant", content: "ok" } }],
     });
     await POST(jsonRequest({ messages: validMessages }));
     const request = sendMock.mock.calls[0]?.[0] as { chatRequest: { model: string } };

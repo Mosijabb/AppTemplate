@@ -28,7 +28,12 @@ const PROVIDER_ERROR_STATUS = new Set([401, 403, 408, 429, 500, 502, 503, 504]);
  *
  * The normalized error:
  *  - never carries the raw provider body in its `message`,
- *  - maps 401 → unauthenticated (provider rejected the key),
+ *  - maps 401 → 503 service unavailable: OpenRouter rejected the *server's*
+ *    API key. That is an operator misconfiguration, not the end user's session,
+ *    so it must never surface as "you are not signed in" (and must not be a
+ *    401, which clients with real auth treat as "redirect to sign-in"),
+ *  - maps 403 → forbidden with a provider-declined message (OpenRouter uses it
+ *    for moderation-flagged input),
  *  - maps 402/429 → rate limit or a distinct "insufficient credit" path,
  *  - maps 400/404 with a model-shaped message → invalid model,
  *  - maps abort/timeout → request timeout,
@@ -65,7 +70,13 @@ export function normalizeOpenRouterError(
   }
 
   if (statusCode === 401) {
-    return appErrors.unauthenticated();
+    // The provider rejected OUR key (missing, revoked or disabled). The user
+    // can do nothing about it; log the cause, show a generic outage message.
+    return new AppError({
+      code: ERROR_CODES.SERVICE_DISABLED,
+      message: "The AI service is temporarily unavailable.",
+      cause,
+    });
   }
 
   // 402 = provider rejects for insufficient credit; treat as an upstream
@@ -93,9 +104,11 @@ export function normalizeOpenRouterError(
   }
 
   if (statusCode === 403) {
+    // OpenRouter returns 403 when a moderated model flags the input. Phrase
+    // it about the request, not "your account" (it is the operator's account).
     return new AppError({
       code: ERROR_CODES.FORBIDDEN,
-      message: "Your account is not permitted to use this model.",
+      message: "The AI provider declined this request. Please rephrase and try again.",
       cause,
     });
   }

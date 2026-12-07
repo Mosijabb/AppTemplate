@@ -1,5 +1,7 @@
 import { expect, test } from "@playwright/test";
 
+import { siteConfig } from "../../src/config/site";
+
 /**
  * Smoke test for the landing page.
  *
@@ -14,7 +16,7 @@ test("landing page renders with the design system applied", async ({ page }) => 
   await expect(page.getByRole("main")).toBeVisible();
 
   // Inter must be the active font family once next/font + Tailwind load.
-  await expect(page).toHaveTitle(/AppTemplate/);
+  await expect(page).toHaveTitle(new RegExp(siteConfig.name));
 
   const bodyBackground = await page.evaluate(() =>
     getComputedStyle(document.body).backgroundColor

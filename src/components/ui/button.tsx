@@ -49,7 +49,9 @@ const buttonVariants = cva(
 );
 
 export interface ButtonProps
-  extends React.ButtonHTMLAttributes<HTMLButtonElement>,
+  // `ComponentProps` (not `ButtonHTMLAttributes`) so `ref` is accepted; in
+  // React 19 a function component receives `ref` as a regular prop.
+  extends React.ComponentProps<"button">,
     VariantProps<typeof buttonVariants> {
   /** Renders a Radix `Slot` so an anchor or child can be the interactive element. */
   asChild?: boolean;
@@ -78,7 +80,7 @@ export function Button({
   loadingText,
   disabled,
   children,
-  type = "button",
+  type,
   ...props
 }: ButtonProps) {
   const Comp = asChild ? Slot : "button";
@@ -100,7 +102,9 @@ export function Button({
     <Comp
       className={cn(buttonVariants({ variant, size }), className)}
       disabled={isDisabled}
-      type={type}
+      // Default native buttons to `type="button"` so they never submit a form
+      // by accident; with `asChild` the child (e.g. a link) owns its semantics.
+      type={asChild ? type : (type ?? "button")}
       aria-busy={loading || undefined}
       {...props}
     >

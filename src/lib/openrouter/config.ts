@@ -1,4 +1,4 @@
-import { z } from "zod";
+import { z } from "@/lib/validation/zod";
 
 import { AppError } from "@/lib/errors/app-error";
 import { ERROR_CODES } from "@/lib/errors/error-codes";
@@ -106,19 +106,26 @@ export function resolveOpenRouterConfig(
   const rawAppName = env.OPENROUTER_APP_NAME?.trim();
 
   const apiKey = rawApiKey ?? "";
-  const defaultModel = rawDefaultModel ?? DEFAULT_MODEL_FALLBACK[0]!;
   const allowedModels = resolveAllowedModels(rawAllowed);
+  // No explicit default → the first allowlisted model (documented behaviour).
+  const defaultModel = rawDefaultModel || allowedModels[0] || DEFAULT_MODEL_FALLBACK[0]!;
 
   const maxTokens = clampInt(env.MAX_CHAT_TOKENS, 1024, 1, 16_384);
   const maxMessageLength = clampInt(env.MAX_CHAT_MESSAGE_LENGTH, 4000, 1, 100_000);
   const timeoutMs = clampInt(env.OPENROUTER_TIMEOUT_MS, 30_000, 1_000, 120_000);
 
   // The allowlist must include the default; otherwise every request fails.
+  // This is a server misconfiguration, not a client error: respond 503 with a
+  // generic message and keep the variable names/values in `details` (logs).
   if (!allowedModels.includes(defaultModel)) {
     throw new AppError({
-      code: ERROR_CODES.VALIDATION_ERROR,
-      message: `OPENROUTER_DEFAULT_MODEL is not listed in OPENROUTER_ALLOWED_MODELS.`,
-      details: { defaultModel, allowedModels },
+      code: ERROR_CODES.SERVICE_DISABLED,
+      message: "The AI service is not configured correctly.",
+      details: {
+        reason: "OPENROUTER_DEFAULT_MODEL is not listed in OPENROUTER_ALLOWED_MODELS.",
+        defaultModel,
+        allowedModels,
+      },
     });
   }
 

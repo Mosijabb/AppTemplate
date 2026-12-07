@@ -1,10 +1,14 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import {
   InMemoryRateLimiter,
+  __resetRateLimitersForTesting,
   createInMemoryRateLimiter,
+  enforceRateLimit,
+  getClientIp,
   getProductionRateLimiter,
   resolveRateLimitConfig,
+  type RateLimiter,
 } from "@/lib/ai/rate-limit";
 
 function env(overrides: Record<string, string | undefined> = {}): NodeJS.ProcessEnv {
@@ -94,7 +98,8 @@ describe("InMemoryRateLimiter", () => {
 describe("resolveRateLimitConfig", () => {
   it("applies defaults when unset", () => {
     const config = resolveRateLimitConfig({ NODE_ENV: "production" } as NodeJS.ProcessEnv);
-    expect(config.policy).toEqual({ limit: 10, windowMs: 60_000 });
+    // AI routes share one named bucket (separate from e.g. the sign-in throttle).
+    expect(config.policy).toEqual({ limit: 10, windowMs: 60_000, bucket: "ai" });
     expect(config.prefix).toBe("ai");
     expect(config.persistent).toBe(false);
     expect(config.enabled).toBe(false);
@@ -102,7 +107,7 @@ describe("resolveRateLimitConfig", () => {
 
   it("honours explicit values", () => {
     const config = resolveRateLimitConfig(env());
-    expect(config.policy).toEqual({ limit: 5, windowMs: 1000 });
+    expect(config.policy).toEqual({ limit: 5, windowMs: 1000, bucket: "ai" });
     expect(config.persistent).toBe(true);
     expect(config.enabled).toBe(true);
   });
@@ -154,5 +159,86 @@ describe("getProductionRateLimiter", () => {
 
   it("refuses when the API is disabled even in development", () => {
     expect(() => getProductionRateLimiter({} as NodeJS.ProcessEnv)).toThrow(/disabled/);
+  });
+});
+describe("limiter lifetime and pluggability", () => {
+  afterEach(() => {
+    __resetRateLimitersForTesting();
+  });
+
+  it("reuses one limiter across requests (a per-request limiter never limits)", () => {
+    const devEnv = env({ NODE_ENV: "development" });
+    expect(getProductionRateLimiter(devEnv)).toBe(getProductionRateLimiter(devEnv));
+  });
+
+  it("prefers a wired shared-store limiter, even in production without the flag", () => {
+    const shared: RateLimiter = {
+      hit: async () => ({ allowed: true, used: 1, remaining: 1, resetAt: 0, limited: false }),
+      reset: async () => {},
+    };
+    __resetRateLimitersForTesting(shared);
+    expect(getProductionRateLimiter(env({ RATE_LIMIT_PERSISTENT: "false" }))).toBe(shared);
+  });
+
+  it("still refuses when AI is disabled, even with a shared limiter", () => {
+    const shared: RateLimiter = {
+      hit: async () => ({ allowed: true, used: 1, remaining: 1, resetAt: 0, limited: false }),
+      reset: async () => {},
+    };
+    __resetRateLimitersForTesting(shared);
+    expect(() => getProductionRateLimiter(env({ AI_API_ENABLED: "false" }))).toThrow(/disabled/);
+  });
+});
+
+describe("enforceRateLimit", () => {
+  const originalEnv = { ...process.env };
+
+  beforeEach(() => {
+    __resetRateLimitersForTesting();
+    process.env = {
+      ...originalEnv,
+      NODE_ENV: "test",
+      AI_API_ENABLED: "true",
+      RATE_LIMIT_MAX: "2",
+      RATE_LIMIT_WINDOW_MS: "60000",
+    } as NodeJS.ProcessEnv;
+  });
+
+  afterEach(() => {
+    process.env = originalEnv;
+    __resetRateLimitersForTesting();
+  });
+
+  const req = (ip: string) =>
+    new Request("http://localhost/api/ai/chat", { method: "POST", headers: { "x-real-ip": ip } });
+
+  it("returns 429 once the per-IP budget is spent across separate requests", async () => {
+    expect(await enforceRateLimit(req("9.9.9.9"))).toBeNull();
+    expect(await enforceRateLimit(req("9.9.9.9"))).toBeNull();
+    const limited = await enforceRateLimit(req("9.9.9.9"), { requestId: "r-1" });
+    expect(limited?.status).toBe(429);
+    expect(limited?.headers.get("retry-after")).toBeTruthy();
+    expect(limited?.headers.get("x-ratelimit-limit")).toBe("2");
+    expect(limited?.headers.get("x-request-id")).toBe("r-1");
+    const body = (await limited?.json()) as { error: { code: string } };
+    expect(body.error.code).toBe("RATE_LIMIT_EXCEEDED");
+    // Another client is unaffected.
+    expect(await enforceRateLimit(req("8.8.8.8"))).toBeNull();
+  });
+});
+
+describe("getClientIp", () => {
+  it("prefers x-real-ip over the client-supplied first x-forwarded-for entry", () => {
+    const req = new Request("http://localhost", {
+      headers: { "x-real-ip": "1.1.1.1", "x-forwarded-for": "6.6.6.6, 1.1.1.1" },
+    });
+    expect(getClientIp(req)).toBe("1.1.1.1");
+  });
+
+  it("falls back to x-forwarded-for, then to a shared 'unknown' bucket", () => {
+    expect(
+      getClientIp(new Request("http://localhost", { headers: { "x-forwarded-for": "2.2.2.2, 3.3.3.3" } }))
+    ).toBe("2.2.2.2");
+    expect(getClientIp(new Request("http://localhost"))).toBe("unknown");
   });
 });

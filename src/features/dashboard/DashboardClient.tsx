@@ -1,5 +1,3 @@
-"use client";
-
 import { Card, CardBody, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -21,6 +19,16 @@ interface DashboardClientProps {
   recentActivity?: ActivityEntry[];
 }
 
+const dateFormatter = new Intl.DateTimeFormat("en", { dateStyle: "medium", timeZone: "UTC" });
+
+/**
+ * Dashboard content.
+ *
+ * Despite the historical `Client` suffix this is a Server Component: it has no
+ * state or event handlers, so it renders to HTML on the server and ships no
+ * component JavaScript. Add `"use client"` only to the interactive pieces an
+ * application introduces (and keep those as small leaf components).
+ */
 export function DashboardClient({
   user,
   stats,
@@ -28,14 +36,14 @@ export function DashboardClient({
 }: DashboardClientProps) {
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-3xl font-bold tracking-tight">Dashboard</h1>
           <p className="text-muted-foreground">Welcome back, {user.name || user.email}</p>
         </div>
         <Button asChild>
           <Link href="/playground">
-            <Plus className="h-4 w-4 mr-2" /> New Chat
+            <Plus className="size-4" aria-hidden /> New Chat
           </Link>
         </Button>
       </div>
@@ -46,7 +54,7 @@ export function DashboardClient({
         <Card>
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
             <CardTitle className="text-sm font-medium">Total Chats</CardTitle>
-            <Bot className="h-4 w-4 text-muted-foreground" />
+            <Bot className="size-4 text-muted-foreground" aria-hidden />
           </CardHeader>
           <CardBody>
             <div className="text-2xl font-bold">{stats.chats}</div>
@@ -56,7 +64,7 @@ export function DashboardClient({
         <Card>
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
             <CardTitle className="text-sm font-medium">Messages</CardTitle>
-            <MessageSquare className="h-4 w-4 text-muted-foreground" />
+            <MessageSquare className="size-4 text-muted-foreground" aria-hidden />
           </CardHeader>
           <CardBody>
             <div className="text-2xl font-bold">{stats.messages}</div>
@@ -66,10 +74,10 @@ export function DashboardClient({
         <Card>
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
             <CardTitle className="text-sm font-medium">Member Since</CardTitle>
-            <Users className="h-4 w-4 text-muted-foreground" />
+            <Users className="size-4 text-muted-foreground" aria-hidden />
           </CardHeader>
           <CardBody>
-            <div className="text-2xl font-bold">{new Date(user.createdAt).toLocaleDateString()}</div>
+            <div className="text-2xl font-bold">{dateFormatter.format(new Date(user.createdAt))}</div>
             <p className="text-xs text-muted-foreground">Account created</p>
           </CardBody>
         </Card>
@@ -80,17 +88,17 @@ export function DashboardClient({
       <div className="grid gap-4 md:grid-cols-2">
         <Card>
           <CardHeader>
-            <CardTitle className="flex items-center gap-2"><BarChart3 className="h-4 w-4" /> Quick Actions</CardTitle>
+            <CardTitle className="flex items-center gap-2"><BarChart3 className="size-4" aria-hidden /> Quick Actions</CardTitle>
           </CardHeader>
           <CardBody className="space-y-3">
             <Button asChild variant="outline" className="w-full justify-start">
               <Link href="/playground">
-                <Bot className="h-4 w-4 mr-2" /> New AI Chat
+                <Bot className="size-4" aria-hidden /> New AI Chat
               </Link>
             </Button>
             <Button asChild variant="outline" className="w-full justify-start">
               <Link href="/settings">
-                <Settings className="h-4 w-4 mr-2" /> Settings
+                <Settings className="size-4" aria-hidden /> Settings
               </Link>
             </Button>
           </CardBody>
@@ -98,7 +106,7 @@ export function DashboardClient({
 
         <Card>
           <CardHeader>
-            <CardTitle className="flex items-center gap-2"><Bot className="h-4 w-4" /> Recent Activity</CardTitle>
+            <CardTitle className="flex items-center gap-2"><Bot className="size-4" aria-hidden /> Recent Activity</CardTitle>
           </CardHeader>
           <CardBody className="space-y-3">
             {recentActivity.length === 0 ? (
@@ -114,10 +122,10 @@ export function DashboardClient({
             ) : (
               <>
                 {recentActivity.map((entry) => (
-                  <div key={entry.id} className="flex items-center justify-between p-3 rounded-lg bg-muted">
+                  <div key={entry.id} className="flex items-center justify-between p-3 rounded-lg bg-surface-secondary">
                     <div className="flex items-center gap-3">
                       <div className="h-8 w-8 rounded-full bg-primary/10 flex items-center justify-center">
-                        <Bot className="h-4 w-4 text-primary" />
+                        <Bot className="size-4 text-primary" aria-hidden />
                       </div>
                       <div>
                         <p className="font-medium">{entry.title}</p>

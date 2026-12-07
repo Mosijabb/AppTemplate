@@ -1,4 +1,4 @@
-import { z } from "zod";
+import { z } from "@/lib/validation/zod";
 
 import { appErrors } from "@/lib/errors/app-error";
 import type { AppError } from "@/lib/errors/app-error";

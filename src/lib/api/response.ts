@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 
 import { toAppError } from "@/lib/errors/app-error";
+import { logger } from "@/lib/logger";
 import { ERROR_CODES } from "@/lib/errors/error-codes";
 
 /**
@@ -60,7 +61,9 @@ export function ok<T>(data: T, init?: ResponseInit) {
  */
 export function fail(error: unknown, init?: ResponseInit) {
   const app = toAppError(error);
-  const payload: ApiErrorBody = { code: app.code, message: app.message };
+  // `errorPayload` collapses internal errors to the generic body even when a
+  // caller attached a specific message, so `expose: true` is always honoured.
+  const payload = errorPayload(app);
   return NextResponse.json<ApiFailure>({ success: false, error: payload }, { status: app.status, ...init });
 }
 
@@ -79,11 +82,16 @@ export function failure(code: string, message: string, status: number): NextResp
  *
  * Logs once with structured context, then returns the canonical failure
  * response. Never rethrows, so a handler cannot accidentally leak internals.
+ *
+ * Without an explicit `log`, server-side failures (5xx) are logged as errors
+ * and client errors as warnings via `logger`, including the error's
+ * `details` (e.g. *why* a feature is disabled) — information that is kept out
+ * of the response body but that an operator needs.
  */
 export function handleRouteError(
   error: unknown,
   context: { route: string; requestId?: string } = { route: "unknown" },
-  log?: (payload: Record<string, unknown>) => void
+  log: (payload: Record<string, unknown>) => void = defaultRouteErrorLog
 ) {
   const app = toAppError(error);
 
@@ -100,10 +108,23 @@ export function handleRouteError(
   };
 
   try {
-    log?.({ ...payload, cause: app.cause instanceof Error ? app.cause.message : undefined });
+    log({
+      ...payload,
+      details: app.details,
+      cause: app.cause instanceof Error ? app.cause.message : undefined,
+    });
   } catch {
     // Logging must never break the response.
   }
 
   return fail(app);
+}
+
+function defaultRouteErrorLog(payload: Record<string, unknown>): void {
+  const status = (payload.error as { status?: number } | undefined)?.status ?? 500;
+  if (status >= 500) {
+    logger.error("route.error", payload);
+  } else {
+    logger.warn("route.error", payload);
+  }
 }

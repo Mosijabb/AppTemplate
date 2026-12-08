@@ -8,6 +8,32 @@ built for Vercel with a server-side OpenRouter AI integration layer.
 - **Why is it built this way?** See [DECISIONS.md](DECISIONS.md) (CSP, rate
   limiting, AI access policy, error mapping, bundle measurements).
 
+## Status and next steps
+
+**Status (2026-12-08):** Template, ready to use — `main` (GitHub
+`Mosijabb/AppTemplate`) passes typecheck, lint and 249 unit and component
+tests, and Vercel deploys it from `main`. AI routes are off by default, and
+persistence is not shipped (only the `Database`/`Repository` seam).
+
+**Next steps**, in order:
+1. Check the Vercel deployment of `main` (owner): set its env vars in Vercel
+   (SHIP_CHECKLIST.md section 1) and read the startup validation lines in the
+   deploy logs. In production, any validation error (for example
+   `AI_API_ENABLED=true` without `OPENROUTER_API_KEY`) makes every request
+   return 500.
+2. For every app built from the template with AI on (owner): an OpenRouter key
+   with a credit limit per environment, Upstash Redis for the rate limiter, and
+   `AUTH_PASSWORD` + `AUTH_SECRET` (or a deliberate `AI_PUBLIC_ACK=true`).
+   Without these, production AI routes return 503.
+3. Port generic fixes between this template and LGA in both directions (env
+   validation, Upstash limiter, nonce CSP); see `~/projects/PORTFOLIO_OVERLAP.md`.
+4. Optional: rename the GitHub repo `AppTemplate` to `MosiTemplate`, then update
+   `siteConfig.repositoryUrl` in `src/config/site.ts` and the git remote (owner).
+5. Optional, per domain: opt in to HSTS `includeSubDomains` / `preload`
+   (SHIP_CHECKLIST.md section 2, step 4).
+
+Details: [SHIP_CHECKLIST.md](SHIP_CHECKLIST.md) · [TODO_AND_NOTES.md](TODO_AND_NOTES.md) · [AUDIT_REPORT.md](AUDIT_REPORT.md)
+
 ## Technology stack
 
 | Area | Technology |
@@ -29,6 +55,12 @@ built for Vercel with a server-side OpenRouter AI integration layer.
 | Package manager | npm |
 
 ## Installation
+
+Full setup from a fresh clone, including services and deploy: [SETUP.md](SETUP.md)
+
+Prerequisites: Node 24 (`.nvmrc` pins 24.18.0) and npm. No database is needed:
+persistence is not shipped (see "Authentication and persistence" below). With
+the defaults in `.env.example`, AI is off and no key is needed to run locally.
 
 ```bash
 # Clone or use this repository as a GitHub template
